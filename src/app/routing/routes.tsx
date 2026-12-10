@@ -1,36 +1,48 @@
-import type { RouteObject } from 'react-router'
+import { Navigate, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
+import { signIn } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
 const title = 'TeaLeaf Field Scout'
 const navigation: RoleNavigation = {
-  groups: [{ label: 'Overview', items: [{ label: 'Home', to: '/', icon: 'home', end: true }] }],
+  groups: [{ label: 'Overview', items: [{ label: 'Home', to: '/home', icon: 'home', end: true }] }],
 }
 
 export function createAppRoutes(): RouteObject[] {
-  return [{
-    element: <AppLayout navigation={navigation} />,
-    children: [
-      {
-        index: true,
-        element: <PageHeader title={title} />,
-        handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
+  return [
+    { path: '/', element: <Navigate to="/login" replace /> },
+    {
+      path: '/login',
+      hydrateFallbackElement: <p role="status">Loading sign-in…</p>,
+      lazy: async () => {
+        const { LoginPage } = await import('@/features/identity/pages')
+        return { element: <LoginPage signIn={signIn} /> }
       },
-      {
-        path: '*',
-        element: (
-          <Card>
-            <EmptyState
-              title="Page not found"
-              message="This address does not match any page in TeaLeaf Field Scout."
-              action={<ButtonLink to="/" variant="secondary">Go home</ButtonLink>}
-            />
-          </Card>
-        ),
-        handle: { breadcrumbs: [{ label: 'Page not found' }] } satisfies RouteHandle,
-      },
-    ],
-  }]
+    },
+    {
+      element: <AppLayout navigation={navigation} />,
+      children: [
+        {
+          path: '/home',
+          element: <PageHeader title={title} />,
+          handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
+        },
+        {
+          path: '*',
+          element: (
+            <Card>
+              <EmptyState
+                title="Page not found"
+                message="This address does not match any page in TeaLeaf Field Scout."
+                action={<ButtonLink to="/home" variant="secondary">Go home</ButtonLink>}
+              />
+            </Card>
+          ),
+          handle: { breadcrumbs: [{ label: 'Page not found' }] } satisfies RouteHandle,
+        },
+      ],
+    },
+  ]
 }
