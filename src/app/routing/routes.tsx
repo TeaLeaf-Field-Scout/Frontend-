@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
+import { reviewPreviewNavigation, reviewPreviewRoutes } from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
 
 const title = 'TeaLeaf Field Scout'
@@ -11,13 +12,13 @@ const navigation: RoleNavigation = {
 
 export function createAppRoutes(): RouteObject[] {
   return [{
-    element: <AppLayout navigation={navigation} />,
+    element: <AppLayout navigation={import.meta.env.DEV ? reviewPreviewNavigation : navigation} />,
     children: [
-      {
+      ...(import.meta.env.DEV ? reviewPreviewRoutes : [{
         index: true,
         element: <PageHeader title={title} />,
         handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
-      },
+      } satisfies RouteObject]),
       {
         path: '*',
         element: (
