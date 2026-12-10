@@ -27,6 +27,45 @@ const FEATURES: ReadonlyArray<{ label: string; icon: IconName }> = [
   { label: 'Healthier Tea Estates', icon: 'shield' },
 ]
 
+const HEADLINE_LINES = [['Tea', 'Estate', 'Health'], ['Monitoring']] as const
+const HEADLINE_TEXT = HEADLINE_LINES.flat().join(' ')
+
+function LoginHeadline() {
+  let letterIndex = 0
+
+  return (
+    <h2 id="login-intro-title" className={styles.headline} aria-label={HEADLINE_TEXT}>
+      <span className={styles.headlineCopy} aria-hidden="true">
+        {HEADLINE_LINES.map((line) => (
+          <span key={line[0]} className={styles.headlineLine}>
+            {line.map((word, index) => (
+              <span key={word}>
+                {index > 0 && ' '}
+                <span className={word === 'Health' ? styles.highlight : undefined}>
+                  {Array.from(word, (letter, position) => (
+                    <span key={position} className={styles.animatedLetter} style={{ animationDelay: `${420 + letterIndex++ * 42}ms` }}>
+                      {letter}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            ))}
+          </span>
+        ))}
+      </span>
+      <span className={styles.phoneHeadlineSpace} aria-hidden="true">
+        {HEADLINE_LINES.map((line) => (
+          <span key={line[0]} className={styles.headlineLine}>
+            {Array.from(line.join(' '), (letter, index) => (
+              <span key={index}>{letter === ' ' ? '\u00A0' : letter}</span>
+            ))}
+          </span>
+        ))}
+      </span>
+    </h2>
+  )
+}
+
 /** AUTH-01 Login: Company User ID and password. */
 export function LoginPage({ signIn }: { signIn: SignIn }) {
   const [failure, setFailure] = useState<'unavailable' | 'unexpected' | null>(null)
@@ -62,12 +101,10 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
         </header>
 
         <section className={styles.intro} aria-labelledby="login-intro-title">
-          <h2 id="login-intro-title" className={styles.headline}>
-            Tea Estate <span className={styles.highlight}>Health</span>{' '}
-            <br />
-            Monitoring
-          </h2>
-          <p className={styles.lead}>From field observations to expert decisions for healthier and more productive tea estates.</p>
+          <LoginHeadline />
+          <p className={styles.lead}>
+            <span className={styles.leadCopy}>From field observations to expert decisions for healthier and more productive tea estates.</span>
+          </p>
           <ul className={styles.features}>
             {FEATURES.map((feature) => (
               <li key={feature.label} className={styles.feature}>
