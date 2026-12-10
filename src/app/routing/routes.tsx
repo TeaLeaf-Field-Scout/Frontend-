@@ -1,6 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
-import { signIn } from '../composition/identity'
+import { passwordRecovery, signIn } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
@@ -20,6 +20,20 @@ export function createAppRoutes(): RouteObject[] {
         const { LoginPage } = await import('@/features/identity/pages')
         return { element: <LoginPage signIn={signIn} /> }
       },
+    },
+    {
+      path: '/forgot-password',
+      hydrateFallbackElement: <p role="status">Loading password recovery…</p>,
+      lazy: async () => {
+        const { RecoveryLayout } = await import('@/features/identity/pages')
+        return { element: <RecoveryLayout service={passwordRecovery} /> }
+      },
+      children: [
+        { index: true, lazy: async () => ({ Component: (await import('@/features/identity/pages')).ForgotPasswordPage }) },
+        { path: 'verify', lazy: async () => ({ Component: (await import('@/features/identity/pages')).RecoveryCodePage }) },
+        { path: 'reset', lazy: async () => ({ Component: (await import('@/features/identity/pages')).ResetPasswordPage }) },
+        { path: 'complete', lazy: async () => ({ Component: (await import('@/features/identity/pages')).PasswordResetSuccessPage }) },
+      ],
     },
     {
       element: <AppLayout navigation={navigation} />,

@@ -1,0 +1,68 @@
+import { isAppError } from '@/shared/api'
+import {
+  OTP_EXPIRED,
+  OTP_INVALID,
+  RECOVERY_SESSION_EXPIRED,
+  RESEND_COOLDOWN,
+  RESEND_UNAVAILABLE,
+  RESET_AUTHORIZATION_EXPIRED,
+  TOO_MANY_ATTEMPTS,
+} from '../../../domain/authFlows'
+
+/** Neutral help for employees without a recovery e-mail. Reveals nothing about any account. */
+export const SUPPORT_NOTE = 'Unable to access your recovery email? Contact your company Administrator for assistance.'
+
+/** Shown after every recovery request, whether or not the account exists. */
+export const GENERIC_RECOVERY_MESSAGE =
+  'If an eligible account exists, a verification code will be sent to its registered recovery email.'
+
+export interface AuthFailure {
+  tone: 'error' | 'warning'
+  title: string
+  message: string
+  /** The flow cannot continue (expired or locked); the user must start again. */
+  restart: boolean
+}
+
+const failure = (tone: AuthFailure['tone'], title: string, message: string, restart = false): AuthFailure => ({ tone, title, message, restart })
+
+export function describeAuthFailure(error: unknown, service: string): AuthFailure {
+  const unavailable = `${service} service unavailable`
+  if (!isAppError(error)) return failure('error', 'Something went wrong', 'Try again.')
+  switch (error.code) {
+    case TOO_MANY_ATTEMPTS:
+      return failure('error', 'Too many attempts', 'Too many incorrect codes were entered. Start again.', true)
+    case OTP_INVALID:
+      return failure('error', 'Incorrect code', 'The verification code is incorrect.')
+    case OTP_EXPIRED:
+      return failure('warning', 'Code expired', 'This code has expired. Request a new code.')
+    case RESEND_COOLDOWN:
+      return failure('warning', 'Please wait', 'A new code can be requested shortly.')
+    case RESEND_UNAVAILABLE:
+      return failure('warning', 'Resend unavailable', 'No more codes can be sent right now. Try again later or contact your company Administrator.')
+    case RECOVERY_SESSION_EXPIRED:
+    case RESET_AUTHORIZATION_EXPIRED:
+      return failure('warning', 'Session expired', 'Your password reset session has expired. Start again.', true)
+  }
+  switch (error.kind) {
+    case 'contract_pending':
+      return failure('warning', unavailable, `The ${service.toLowerCase()} service is not connected yet, so no request was sent.`)
+    case 'unavailable':
+    case 'timeout':
+      return failure('warning', unavailable, 'The service did not respond. Try again in a few minutes.')
+    case 'offline':
+      return failure('warning', 'You are offline', 'Check your connection and try again.')
+    case 'unauthorized':
+      return failure('warning', 'Session expired', 'This session has expired. Start again.', true)
+    case 'validation':
+    case 'forbidden':
+      return failure('error', 'Request not accepted', error.message)
+    default:
+      return failure('error', 'Something went wrong', 'Try again.')
+  }
+}
+
+export function fieldErrorsOf(error: unknown): Record<string, string> {
+  if (!isAppError(error) || error.kind !== 'validation') return {}
+  return Object.fromEntries(error.details.map(({ path, message }) => [path, message]))
+}
