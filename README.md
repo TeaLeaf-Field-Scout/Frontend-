@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The home route and the not-found page run without environment variables or a backend. Production builds use hash routing and relative assets for static hosting under a project path.
+Open http://localhost:5173/login. The root URL opens Login, and the shared foundation remains available at `/home`. Sign-in validates the form locally and reports that the service is unavailable until there is an approved Identity API contract. Production builds use hash routing and relative assets for static hosting under a project path.
 
 ## Checks
 
