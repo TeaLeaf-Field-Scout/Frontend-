@@ -278,7 +278,7 @@ export function PasswordResetSuccessPage() {
       <span className={styles.successIcon} aria-hidden="true">
         <Icon name="check" size={34} />
       </span>
-      <ButtonLink to="/login" replace className={styles.primary}>
+      <ButtonLink to="/login" replace state={{ outcome } satisfies AuthOutcomeState} className={styles.primary}>
         Back to Log In
       </ButtonLink>
     </AuthCard>

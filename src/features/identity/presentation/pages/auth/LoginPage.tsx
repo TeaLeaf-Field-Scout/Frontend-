@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 import { isAppError } from '@/shared/api'
 import logoMark from '@/assets/brand/logo-mark.png'
@@ -8,6 +9,7 @@ import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/com
 import { Icon, type IconName } from '@/shared/design-system'
 import type { SignIn } from '../../../application/authUseCases'
 import { userIdError } from '../../../domain/signIn'
+import type { AuthOutcomeState } from './authForms'
 import styles from './LoginPage.module.css'
 
 const signInSchema = z.object({
@@ -69,7 +71,7 @@ function LoginHeadline() {
 /** AUTH-01 Login: Company User ID and password. */
 export function LoginPage({ signIn }: { signIn: SignIn }) {
   const [failure, setFailure] = useState<'unavailable' | 'unexpected' | null>(null)
-  const [showRecoveryHelp, setShowRecoveryHelp] = useState(false)
+  const passwordReset = (useLocation().state as AuthOutcomeState | null)?.outcome === 'password_reset'
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: { userId: '', password: '' },
@@ -117,14 +119,15 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
           </ul>
         </section>
 
-
-
         <div className={styles.card}>
           <div className={styles.heading}>
             <h1 className={styles.title}>Welcome Back</h1>
             <p className={styles.subtitle}>Log in to continue to TeaLeaf Field Scout</p>
           </div>
 
+          {passwordReset && !failure && (
+            <Banner tone="success">Your password was updated. Log in with your new password.</Banner>
+          )}
           {failure === 'unavailable' && (
             <Banner tone="warning" title="Sign-in service unavailable">
               The sign-in service is not connected yet, so no request was sent.
@@ -158,20 +161,9 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
             />
             <div className={styles.options}>
               <Checkbox label="Remember User ID" disabled aria-description="Unavailable while sign-in is disconnected." />
-              <button
-                type="button"
-                className={styles.textButton}
-                onClick={() => setShowRecoveryHelp((visible) => !visible)}
-                aria-expanded={showRecoveryHelp}
-                aria-controls="login-recovery-help"
-              >
+              <Link to="/forgot-password" className={styles.textButton}>
                 Forgot password?
-              </button>
-            </div>
-            <div id="login-recovery-help" hidden={!showRecoveryHelp}>
-              {showRecoveryHelp && (
-                <Banner tone="info">Password recovery is unavailable here. Contact your company administrator for help.</Banner>
-              )}
+              </Link>
             </div>
             <Button type="submit" loading={busy} loadingLabel="Logging in…" className={styles.submit}>
               Log In
