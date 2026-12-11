@@ -4,6 +4,7 @@ import { WEB_ROLES } from '@/shared/types'
 import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { passwordRecovery, signIn } from '../composition/identity'
 import { HomePage, SessionShell } from './SessionShell'
+import { reviewPreviewRoutes } from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
 import { RequireRole } from './sessionGuards'
 
@@ -40,6 +41,8 @@ function appRoutes(): RouteObject[] {
           element: <RequireRole roles={WEB_ROLES}><HomePage /></RequireRole>,
           handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
         },
+        // The read-only fixture preview is available only in development.
+        ...(import.meta.env.DEV ? reviewPreviewRoutes : []),
         {
           path: '*',
           element: (

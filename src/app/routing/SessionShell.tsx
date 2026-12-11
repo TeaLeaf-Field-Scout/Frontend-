@@ -3,10 +3,14 @@ import { ROLE_LABELS } from '@/shared/types'
 import { SIGNED_IN_HOME, useSession } from '@/features/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
+import { reviewPreviewNavigation } from './reviewPreview'
 
 const title = 'TeaLeaf Field Scout'
 const navigation: RoleNavigation = {
-  groups: [{ label: 'Overview', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] }],
+  groups: [
+    { label: 'Overview', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
+    ...(import.meta.env.DEV ? reviewPreviewNavigation.groups : []),
+  ],
 }
 
 export function SessionShell() {
