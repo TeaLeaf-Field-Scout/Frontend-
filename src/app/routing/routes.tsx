@@ -123,19 +123,18 @@ export function createAppRoutes(): RouteObject[] {
         />
       ),
       children: [
-        // Home page
-        {
-          path: '/home',
-          element: <PageHeader title={title} />,
-          handle: {
-            breadcrumbs: [{ label: 'Home' }],
-          } satisfies RouteHandle,
-        },
-
-        // Supervisor review development routes
+        // Environment-specific application routes
         ...(import.meta.env.DEV
           ? reviewPreviewRoutes
-          : []),
+          : [
+              {
+                path: '/home',
+                element: <PageHeader title={title} />,
+                handle: {
+                  breadcrumbs: [{ label: 'Home' }],
+                } satisfies RouteHandle,
+              },
+            ]),
 
         // Page not found
         {
