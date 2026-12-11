@@ -117,7 +117,7 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
           </ul>
         </section>
 
-       
+
 
         <div className={styles.card}>
           <div className={styles.heading}>
