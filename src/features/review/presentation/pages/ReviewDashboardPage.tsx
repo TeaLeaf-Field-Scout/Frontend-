@@ -24,7 +24,9 @@ const DISTRIBUTION: Array<[ReviewStatus, string]> = [
 const DIVISION_COLORS = ['#2e7d32', '#7cb342', '#4f9d69']
 
 /** REV-01 Supervisor Dashboard. */
-export function ReviewDashboardPage() {
+export function ReviewDashboardPage({
+  queuePath = reviewPaths.queue,
+}: { queuePath?: string } = {}) {
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Dashboard' }])
   const query = useReviewWorkspace()
   const now = useReviewClock()
@@ -50,17 +52,17 @@ export function ReviewDashboardPage() {
                   <ButtonLink variant="secondary" icon="download" to={reviewPaths.assignments}>
                     Fieldwork Assignments
                   </ButtonLink>
-                  <ButtonLink icon="inbox" to={reviewPaths.queue}>
+                  <ButtonLink icon="inbox" to={queuePath}>
                     Observation Review
                   </ButtonLink>
                 </>
               }
             />
             <div className={styles.kpiRow}>
-              <Link className={styles.kpiLink} to={`${reviewPaths.queue}?status=submitted`}>
+              <Link className={styles.kpiLink} to={`${queuePath}?status=submitted`}>
                 <KpiCard label="Awaiting review" value={status.submitted} icon="inbox" tone="info" caption={submitted[0] ? `Submitted · oldest ${formatShortDate(submitted[0].capturedAt)}` : 'Submitted'} />
               </Link>
-              <Link className={styles.kpiLink} to={`${reviewPaths.queue}?status=in_review`}>
+              <Link className={styles.kpiLink} to={`${queuePath}?status=in_review`}>
                 <KpiCard label="In review" value={status.in_review} icon="eye" tone="purple" caption={ids((item) => item.reviewStatus === 'in_review') || 'None'} />
               </Link>
               <Link className={styles.kpiLink} to={reviewPaths.corrections}>
@@ -69,7 +71,7 @@ export function ReviewDashboardPage() {
               <Link className={styles.kpiLink} to={reviewPaths.referrals}>
                 <KpiCard label="Active referrals" value={workspace.referrals.length} icon="send" tone="success" caption={workspace.referrals.map((item) => item.id).join(', ') || 'None'} />
               </Link>
-              <Link className={styles.kpiLink} to={`${reviewPaths.queue}?status=verified`}>
+              <Link className={styles.kpiLink} to={`${queuePath}?status=verified`}>
                 <KpiCard label="Verified" value={status.verified} icon="check" tone="success" caption={ids((item) => item.reviewStatus === 'verified') || 'None'} />
               </Link>
             </div>
@@ -118,7 +120,7 @@ export function ReviewDashboardPage() {
             <Card
               title="Oldest awaiting review"
               action={
-                <Link className={styles.idLink} to={`${reviewPaths.queue}?status=submitted`}>
+                <Link className={styles.idLink} to={`${queuePath}?status=submitted`}>
                   View queue
                 </Link>
               }

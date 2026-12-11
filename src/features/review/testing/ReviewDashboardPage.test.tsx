@@ -7,15 +7,19 @@ import { PageBreadcrumbsProvider, usePageBreadcrumbOverride } from '@/shared/com
 import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
 import { ReviewDashboardPage } from '../presentation/pages/ReviewDashboardPage'
+import { ReviewQueuePage } from '../presentation/pages/ReviewQueuePage'
 import { ReviewContext } from '../presentation/services/reviewServices'
 import { dashboardWorkspace as workspace } from './dashboardWorkspace'
 
 const clock = fixedClock('2026-10-21T10:00:00+05:30')
 
-function renderDashboard(getWorkspace: ReviewPort['getWorkspace'] = async () => workspace) {
-  const unexpectedCall = async () => {
+function renderDashboard(
+  getWorkspace: ReviewPort['getWorkspace'] = async () => workspace,
+  props: { queuePath?: string } = {},
+) {
+  const unexpectedCall = vi.fn(async () => {
     throw new Error('The Dashboard should only load the Review workspace')
-  }
+  })
   const port: ReviewPort = {
     getWorkspace,
     getObservationReview: unexpectedCall,
@@ -36,13 +40,15 @@ function renderDashboard(getWorkspace: ReviewPort['getWorkspace'] = async () => 
     exportList: unexpectedCall,
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
-  return render(
-    <MemoryRouter initialEntries={['/reviews/dashboard']}>
+  const dashboardPath = props.queuePath ? '/dev/reviews/dashboard' : '/reviews/dashboard'
+  render(
+    <MemoryRouter initialEntries={[dashboardPath]}>
       <QueryClientProvider client={queryClient}>
         <ReviewContext.Provider value={{ port, clock, demo: true }}>
           <PageBreadcrumbsProvider>
             <Routes>
-              <Route path="/reviews/dashboard" element={<><ReviewDashboardPage /><ReviewBreadcrumb /></>} />
+              <Route path={dashboardPath} element={<><ReviewDashboardPage {...props} /><ReviewBreadcrumb /></>} />
+              <Route path="/dev/reviews" element={<><ReviewQueuePage /><Location /></>} />
               <Route path="*" element={<Location />} />
             </Routes>
           </PageBreadcrumbsProvider>
@@ -50,6 +56,7 @@ function renderDashboard(getWorkspace: ReviewPort['getWorkspace'] = async () => 
       </QueryClientProvider>
     </MemoryRouter>,
   )
+  return { queryClient, unexpectedCall }
 }
 
 function ReviewBreadcrumb() {
@@ -151,5 +158,57 @@ describe('Supervisor Dashboard', () => {
     }))
     expect(await screen.findByRole('heading', { name: 'Nothing needs your attention' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'No observations awaiting review' })).toBeVisible()
+  })
+})
+
+describe('Dashboard navigation to Observation Review', () => {
+  it.each([
+    { label: 'Observation Review', linkName: 'Observation Review', destination: '/dev/reviews', tab: /^All\s*15$/ },
+    { label: 'Awaiting review', linkName: /^Awaiting review\b/, destination: '/dev/reviews?status=submitted', tab: /^Submitted\s*3$/ },
+    { label: 'In review', linkName: /^In review\b/, destination: '/dev/reviews?status=in_review', tab: /^In Review\s*2$/ },
+    { label: 'Verified', linkName: /^Verified\b/, destination: '/dev/reviews?status=verified', tab: /^Verified\s*2$/ },
+    { label: 'View queue', linkName: 'View queue', destination: '/dev/reviews?status=submitted', tab: /^Submitted\s*3$/ },
+  ])('opens $destination from $label and selects the expected tab', async ({ linkName, destination, tab }) => {
+    renderDashboard(undefined, { queuePath: '/dev/reviews' })
+
+    const link = await screen.findByRole('link', { name: linkName })
+    await userEvent.click(link)
+
+    expect(await screen.findByRole('heading', { name: 'Observation Review' })).toBeVisible()
+    expect(screen.getByRole('status').textContent).toBe(destination)
+    expect(screen.getByRole('tab', { name: tab, selected: true })).toBeVisible()
+  })
+
+  it('navigates to the default queue path when queuePath is omitted', async () => {
+    renderDashboard()
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Observation Review' }))
+
+    expect(screen.getByRole('status').textContent).toBe('/review/queue')
+  })
+
+  it('preserves unrelated links and renders without starting review mutations when queuePath is overridden', async () => {
+    const getWorkspace = vi.fn<ReviewPort['getWorkspace']>().mockResolvedValue(workspace)
+    const { queryClient, unexpectedCall } = renderDashboard(getWorkspace, { queuePath: '/dev/reviews' })
+
+    await screen.findByRole('heading', { name: 'Supervisor Dashboard' })
+    const links = [
+      { name: 'Fieldwork Assignments', href: '/assignments' },
+      { name: /^Open corrections\b/, href: '/review/corrections' },
+      { name: /COR-041 awaiting field worker/, href: '/review/corrections/COR-041' },
+      { name: /^Active referrals\b/, href: '/review/referrals' },
+    ]
+    for (const { name, href } of links) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
+    }
+    const oldest = within(screen.getByRole('table', { name: 'Oldest awaiting review' }))
+    for (const id of ['OBS-022', 'OBS-031', 'OBS-013']) {
+      const destination = `/review/observations/${id}`
+      expect(oldest.getByRole('link', { name: id })).toHaveAttribute('href', destination)
+      expect(oldest.getByRole('link', { name: `Review ${id}` })).toHaveAttribute('href', destination)
+    }
+    expect(getWorkspace).toHaveBeenCalledTimes(1)
+    expect(unexpectedCall).not.toHaveBeenCalled()
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0)
   })
 })
