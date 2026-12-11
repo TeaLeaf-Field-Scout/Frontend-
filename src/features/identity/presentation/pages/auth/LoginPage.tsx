@@ -1,0 +1,156 @@
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { isAppError } from '@/shared/api'
+import logoMark from '@/assets/brand/logo-mark.png'
+import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/components'
+import { Icon, type IconName } from '@/shared/design-system'
+import type { SignIn } from '../../../application/authUseCases'
+import { userIdError } from '../../../domain/signIn'
+import styles from './LoginPage.module.css'
+
+const signInSchema = z.object({
+  userId: z.string().superRefine((value, context) => {
+    const message = userIdError(value)
+    if (message) context.addIssue({ code: 'custom', message })
+  }),
+  password: z.string().min(1, 'Enter your password'),
+})
+
+type SignInValues = z.infer<typeof signInSchema>
+
+/** Left-panel summary of what the platform covers (reference design). */
+const FEATURES: ReadonlyArray<{ label: string; icon: IconName }> = [
+  { label: 'Field Observations', icon: 'leaf' },
+  { label: 'Expert Decisions', icon: 'chart' },
+  { label: 'Healthier Tea Estates', icon: 'shield' },
+]
+
+/** AUTH-01 Login: Company User ID and password. */
+export function LoginPage({ signIn }: { signIn: SignIn }) {
+  const [failure, setFailure] = useState<'unavailable' | 'unexpected' | null>(null)
+  const [showRecoveryHelp, setShowRecoveryHelp] = useState(false)
+  const signInForm = useForm<SignInValues>({
+    resolver: zodResolver(signInSchema),
+    defaultValues: { userId: '', password: '' },
+  })
+  const busy = signInForm.formState.isSubmitting
+
+  const onSignIn = signInForm.handleSubmit(async (values) => {
+    setFailure(null)
+    try {
+      await signIn(values)
+    } catch (error) {
+      signInForm.resetField('password')
+      setFailure(isAppError(error) && error.kind === 'contract_pending' ? 'unavailable' : 'unexpected')
+    }
+  })
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.shell}>
+        <header className={styles.brandBar}>
+          <img src={logoMark} alt="" width={56} height={56} className={styles.brandMark} />
+          <span className={styles.wordmark}>
+            <span className={styles.wordmarkName}>
+              Tea<span className={styles.wordmarkLeaf}>Leaf</span>
+            </span>
+            <span className={styles.wordmarkSub}>Field Scout</span>
+          </span>
+          <span className={styles.tagline}>Estate Intelligence Platform</span>
+        </header>
+
+        <section className={styles.intro} aria-labelledby="login-intro-title">
+          <h2 id="login-intro-title" className={styles.headline}>
+            Tea Estate <span className={styles.highlight}>Health</span>{' '}
+            <br />
+            Monitoring
+          </h2>
+          <p className={styles.lead}>From field observations to expert decisions for healthier and more productive tea estates.</p>
+          <ul className={styles.features}>
+            {FEATURES.map((feature) => (
+              <li key={feature.label} className={styles.feature}>
+                <span className={styles.featureIcon}>
+                  <Icon name={feature.icon} size={22} />
+                </span>
+                {feature.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+
+
+        <div className={styles.card}>
+          <div className={styles.heading}>
+            <h1 className={styles.title}>Welcome Back</h1>
+            <p className={styles.subtitle}>Log in to continue to TeaLeaf Field Scout</p>
+          </div>
+
+          {failure === 'unavailable' && (
+            <Banner tone="warning" title="Sign-in service unavailable">
+              The sign-in service is not connected yet, so no request was sent.
+            </Banner>
+          )}
+          {failure === 'unexpected' && (
+            <Banner tone="error" title="Something went wrong">Try again.</Banner>
+          )}
+
+          <form className={styles.form} onSubmit={onSignIn} noValidate aria-label="Log in">
+            <TextField
+              label="Company User ID"
+              appearance="auth"
+              icon="idCard"
+              placeholder="Enter your User ID"
+              autoComplete="username"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-required
+              error={signInForm.formState.errors.userId?.message}
+              {...signInForm.register('userId')}
+            />
+            <PasswordField
+              label="Password"
+              appearance="auth"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              aria-required
+              error={signInForm.formState.errors.password?.message}
+              {...signInForm.register('password')}
+            />
+            <div className={styles.options}>
+              <Checkbox label="Remember User ID" disabled aria-description="Unavailable while sign-in is disconnected." />
+              <button
+                type="button"
+                className={styles.textButton}
+                onClick={() => setShowRecoveryHelp((visible) => !visible)}
+                aria-expanded={showRecoveryHelp}
+                aria-controls="login-recovery-help"
+              >
+                Forgot password?
+              </button>
+            </div>
+            <div id="login-recovery-help" hidden={!showRecoveryHelp}>
+              {showRecoveryHelp && (
+                <Banner tone="info">Password recovery is unavailable here. Contact your company administrator for help.</Banner>
+              )}
+            </div>
+            <Button type="submit" loading={busy} loadingLabel="Logging in…" className={styles.submit}>
+              Log In
+              <Icon name="arrowRight" size={18} />
+            </Button>
+          </form>
+
+          <p className={styles.secure}>
+            <span className={styles.secureTitle}>
+              <Icon name="shield" size={20} />
+              Secure Access
+            </span>
+            <span className={styles.secureText}>Authorized company personnel only</span>
+          </p>
+        </div>
+      </div>
+    </main>
+  )
+}

@@ -1,9 +1,9 @@
-import { replace, type RouteObject } from 'react-router'
+import type { RouteObject } from 'react-router'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
 const previewRoot = '/dev/reviews'
-const dashboardPath = `${previewRoot}/dashboard`
+export const dashboardPath = `${previewRoot}/dashboard`
 
 /**
  * Review sidebar order and canonical production paths.
@@ -20,8 +20,8 @@ export const reviewPreviewNavigation: RoleNavigation = {
   groups: [{ label: 'Review', items: [{ label: 'Dashboard', to: dashboardPath, icon: 'columns', end: true }] }],
 }
 
+
 export const reviewPreviewRoutes: RouteObject[] = [
-  { index: true, loader: () => replace(dashboardPath) },
   {
     path: previewRoot,
     lazy: async () => {
@@ -34,7 +34,12 @@ export const reviewPreviewRoutes: RouteObject[] = [
         const { ReviewDashboardPage } = await import('@/features/review/presentation/pages/ReviewDashboardPage')
         return { Component: ReviewDashboardPage }
       },
-      handle: { breadcrumbs: [{ label: 'Review' }, { label: 'Dashboard' }] } satisfies RouteHandle,
+      handle: {
+        breadcrumbs: [
+          { label: 'Review' },
+          { label: 'Dashboard' },
+        ],
+      } satisfies RouteHandle,
     }],
   },
 ]
