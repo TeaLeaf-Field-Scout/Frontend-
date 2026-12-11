@@ -1,0 +1,25 @@
+.windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.plot {
+  position: relative;
+  min-height: 9rem;
+  margin-block: 0.75rem;
+  border: 1px solid var(--tl-border-subtle, #b4c4ba);
+  background: var(--tl-bg-neutral-soft, #f0f5f2);
+}
+
+.suspected,
+.confirmed {
+  position: absolute;
+  height: 0.75rem;
+  width: 0.75rem;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fff;
+}
+
+.suspected { border-radius: 50%; background: #287257; }
+.confirmed { background: #a24739; }

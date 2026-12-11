@@ -1,9 +1,10 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
-import { passwordRecovery, signIn } from '../composition/identity'
+import { passwordRecovery } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
+import { createAnalyticsRoutes } from './analyticsRoutes'
 
 const title = 'TeaLeaf Field Scout'
 const navigation: RoleNavigation = {
@@ -17,8 +18,8 @@ export function createAppRoutes(): RouteObject[] {
       path: '/login',
       hydrateFallbackElement: <p role="status">Loading sign-in…</p>,
       lazy: async () => {
-        const { LoginPage } = await import('@/features/identity/pages')
-        return { element: <LoginPage signIn={signIn} /> }
+        const { LoginRoute } = await import('./LoginRoute')
+        return { Component: LoginRoute }
       },
     },
     {
@@ -35,6 +36,7 @@ export function createAppRoutes(): RouteObject[] {
         { path: 'complete', lazy: async () => ({ Component: (await import('@/features/identity/pages')).PasswordResetSuccessPage }) },
       ],
     },
+    ...createAnalyticsRoutes(),
     {
       element: <AppLayout navigation={navigation} />,
       children: [
