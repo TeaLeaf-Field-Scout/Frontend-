@@ -14,7 +14,8 @@ function renderRoute(path = '/forgot-password') {
 afterEach(() => vi.restoreAllMocks())
 
 test('validates User ID and reports the pending recovery service', async () => {
-  const user = renderRoute()
+  const user = renderRoute('/login')
+  await user.click(await screen.findByRole('link', { name: 'Forgot password?' }))
   const submit = await screen.findByRole('button', { name: 'Continue' })
   await user.click(submit)
   expect(await screen.findByText('Enter your User ID', { selector: 'p' })).toBeVisible()
@@ -44,6 +45,8 @@ test('carries the recovery request and reset authorization across routes', async
   await user.click(screen.getByRole('button', { name: 'Update Password' }))
   expect(await screen.findByRole('heading', { name: 'Password Updated Successfully' })).toBeVisible()
   expect(complete).toHaveBeenCalledWith(authorization, password, password)
+  await user.click(screen.getByRole('link', { name: 'Back to Log In' }))
+  expect(await screen.findByText('Your password was updated. Log in with your new password.')).toBeVisible()
 })
 
 test('offers a restart when the verification route opens without a recovery request', async () => {
