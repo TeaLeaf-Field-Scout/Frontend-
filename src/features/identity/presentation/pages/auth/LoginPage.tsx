@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { z } from 'zod'
 import { isAppError } from '@/shared/api'
 import logoMark from '@/assets/brand/logo-mark.png'
 import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/components'
 import { Icon, type IconName } from '@/shared/design-system'
 import type { SignIn } from '../../../application/authUseCases'
+import { INVALID_CREDENTIALS } from '../../../domain/session'
 import { userIdError } from '../../../domain/signIn'
+import { signInDestination } from '../../../domain/signInDestination'
+import { useSession } from '../../session/sessionContext'
 import type { AuthOutcomeState } from './authForms'
 import styles from './LoginPage.module.css'
 
@@ -70,8 +73,10 @@ function LoginHeadline() {
 
 /** AUTH-01 Login: Company User ID and password. */
 export function LoginPage({ signIn }: { signIn: SignIn }) {
-  const [failure, setFailure] = useState<'unavailable' | 'unexpected' | null>(null)
-  const passwordReset = (useLocation().state as AuthOutcomeState | null)?.outcome === 'password_reset'
+  const { session, setSession } = useSession()
+  const { search, state } = useLocation()
+  const [failure, setFailure] = useState<'unavailable' | 'invalid' | 'unexpected' | null>(null)
+  const passwordReset = (state as AuthOutcomeState | null)?.outcome === 'password_reset'
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: { userId: '', password: '' },
@@ -81,12 +86,20 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
   const onSignIn = signInForm.handleSubmit(async (values) => {
     setFailure(null)
     try {
-      await signIn(values)
+      const result = await signIn(values)
+      setSession(result.session)
     } catch (error) {
       signInForm.resetField('password')
-      setFailure(isAppError(error) && error.kind === 'contract_pending' ? 'unavailable' : 'unexpected')
+      if (isAppError(error) && error.kind === 'contract_pending') setFailure('unavailable')
+      else if (isAppError(error) && error.code === INVALID_CREDENTIALS) setFailure('invalid')
+      else setFailure('unexpected')
     }
   })
+
+  if (session) {
+    const next = new URLSearchParams(search).get('next')
+    return <Navigate to={signInDestination(next)} replace />
+  }
 
   return (
     <main className={styles.page}>
@@ -132,6 +145,9 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
             <Banner tone="warning" title="Sign-in service unavailable">
               The sign-in service is not connected yet, so no request was sent.
             </Banner>
+          )}
+          {failure === 'invalid' && (
+            <Banner tone="error">The User ID or password is incorrect.</Banner>
           )}
           {failure === 'unexpected' && (
             <Banner tone="error" title="Something went wrong">Try again.</Banner>

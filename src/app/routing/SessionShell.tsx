@@ -1,0 +1,26 @@
+import { Button, PageHeader } from '@/shared/components'
+import { ROLE_LABELS } from '@/shared/types'
+import { SIGNED_IN_HOME, useSession } from '@/features/identity'
+import { AppLayout } from '../layouts/AppLayout'
+import type { RoleNavigation } from './navigation'
+
+const title = 'TeaLeaf Field Scout'
+const navigation: RoleNavigation = {
+  groups: [{ label: 'Overview', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] }],
+}
+
+export function SessionShell() {
+  const { session } = useSession()
+  return <AppLayout navigation={navigation} demo={session?.source === 'fixtures'} />
+}
+
+export function HomePage() {
+  const { session, setSession } = useSession()
+  return (
+    <PageHeader
+      title={title}
+      subtitle={session ? ROLE_LABELS[session.user.role] : undefined}
+      actions={<Button variant="secondary" onClick={() => setSession(null)}>Sign Out</Button>}
+    />
+  )
+}

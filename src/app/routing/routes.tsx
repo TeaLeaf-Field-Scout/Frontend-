@@ -1,16 +1,13 @@
-import { Navigate, type RouteObject } from 'react-router'
-import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
+import { Navigate, Outlet, type RouteObject } from 'react-router'
+import { ButtonLink, Card, EmptyState } from '@/shared/components'
+import { WEB_ROLES } from '@/shared/types'
+import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { passwordRecovery, signIn } from '../composition/identity'
-import { AppLayout } from '../layouts/AppLayout'
-import type { RoleNavigation } from './navigation'
+import { HomePage, SessionShell } from './SessionShell'
 import type { RouteHandle } from './routeHandle'
+import { RequireRole } from './sessionGuards'
 
-const title = 'TeaLeaf Field Scout'
-const navigation: RoleNavigation = {
-  groups: [{ label: 'Overview', items: [{ label: 'Home', to: '/home', icon: 'home', end: true }] }],
-}
-
-export function createAppRoutes(): RouteObject[] {
+function appRoutes(): RouteObject[] {
   return [
     { path: '/', element: <Navigate to="/login" replace /> },
     {
@@ -36,11 +33,11 @@ export function createAppRoutes(): RouteObject[] {
       ],
     },
     {
-      element: <AppLayout navigation={navigation} />,
+      element: <SessionShell />,
       children: [
         {
-          path: '/home',
-          element: <PageHeader title={title} />,
+          path: SIGNED_IN_HOME,
+          element: <RequireRole roles={WEB_ROLES}><HomePage /></RequireRole>,
           handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
         },
         {
@@ -50,13 +47,22 @@ export function createAppRoutes(): RouteObject[] {
               <EmptyState
                 title="Page not found"
                 message="This address does not match any page in TeaLeaf Field Scout."
-                action={<ButtonLink to="/home" variant="secondary">Go home</ButtonLink>}
+                action={<ButtonLink to={SIGNED_IN_HOME} variant="secondary">Go home</ButtonLink>}
               />
             </Card>
           ),
           handle: { breadcrumbs: [{ label: 'Page not found' }] } satisfies RouteHandle,
         },
       ],
+    },
+  ]
+}
+
+export function createAppRoutes(): RouteObject[] {
+  return [
+    {
+      element: <SessionProvider><Outlet /></SessionProvider>,
+      children: appRoutes(),
     },
   ]
 }
