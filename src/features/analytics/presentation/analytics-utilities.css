@@ -1,0 +1,28 @@
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+@source './';
+
+@theme inline {
+  --font-heading: 'Poppins', var(--tl-font-family);
+  --color-card: var(--tl-bg-surface);
+  --color-card-foreground: var(--tl-text-ink);
+  --color-border: var(--tl-border-default);
+  --color-input: var(--tl-border-default);
+  --color-primary: var(--tl-primary-500);
+  --color-primary-foreground: var(--tl-bg-surface);
+  --color-ring: var(--tl-primary-500);
+  --color-background: var(--tl-bg-surface);
+  --color-foreground: var(--tl-text-ink);
+  --color-muted: var(--tl-bg-subtle);
+  --color-muted-foreground: var(--tl-text-muted);
+  --color-secondary: var(--tl-bg-subtle);
+  --color-secondary-foreground: var(--tl-text-ink);
+  --color-accent: var(--tl-bg-subtle);
+  --color-accent-foreground: var(--tl-text-ink);
+}
+
+[data-screen] :is(h1, h2, h3, h4) {
+  font-family: 'Poppins', var(--tl-font-family);
+}

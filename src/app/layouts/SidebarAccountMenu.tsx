@@ -8,7 +8,7 @@ import styles from './Sidebar.module.css'
 export interface AccountMenu {
   fullName: string
   roleLabel: string
-  profileTo: LinkProps['to']
+  profileTo?: LinkProps['to']
   passwordLink?: Pick<LinkProps, 'to' | 'state'>
   signOut: () => Promise<void>
 }
@@ -106,12 +106,12 @@ export function SidebarAccountMenu({ account, collapsed, onNavigate }: SidebarAc
             </p>
           )}
           <ul className={styles.accountList}>
-            <li>
+            {profileTo && <li>
               <Link to={profileTo} className={styles.accountItem} onClick={close}>
                 <Icon name="user" size={18} />
                 View Profile
               </Link>
-            </li>
+            </li>}
             {passwordLink && (
               <li>
                 <Link {...passwordLink} className={styles.accountItem} onClick={close}>

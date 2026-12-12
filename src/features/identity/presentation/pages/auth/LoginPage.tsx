@@ -9,7 +9,7 @@ import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/com
 import { Icon, type IconName } from '@/shared/design-system'
 import type { SignIn } from '../../../application/authUseCases'
 import { INVALID_CREDENTIALS } from '../../../domain/session'
-import { userIdError } from '../../../domain/signIn'
+import { userIdError, type SignInCredentials } from '../../../domain/signIn'
 import { signInDestination } from '../../../domain/signInDestination'
 import { useSession } from '../../session/sessionContext'
 import type { AuthOutcomeState } from './authForms'
@@ -72,7 +72,10 @@ function LoginHeadline() {
 }
 
 /** AUTH-01 Login: Company User ID and password. */
-export function LoginPage({ signIn }: { signIn: SignIn }) {
+export function LoginPage({ signIn, signInReporting }: {
+  signIn: SignIn
+  signInReporting?: (credentials: SignInCredentials) => Promise<void>
+}) {
   const { session, setSession } = useSession()
   const { search, state } = useLocation()
   const [failure, setFailure] = useState<'unavailable' | 'invalid' | 'unexpected' | null>(null)
@@ -86,8 +89,8 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
   const onSignIn = signInForm.handleSubmit(async (values) => {
     setFailure(null)
     try {
-      const result = await signIn(values)
-      setSession(result.session)
+      if (signInReporting) await signInReporting(values)
+      else setSession((await signIn(values)).session)
     } catch (error) {
       signInForm.resetField('password')
       if (isAppError(error) && error.kind === 'contract_pending') setFailure('unavailable')
@@ -96,7 +99,7 @@ export function LoginPage({ signIn }: { signIn: SignIn }) {
     }
   })
 
-  if (session) {
+  if (session && !signInReporting) {
     const next = new URLSearchParams(search).get('next')
     return <Navigate to={signInDestination(next)} replace />
   }

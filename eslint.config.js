@@ -16,7 +16,7 @@ const noDeepFeatureImports = {
 const restrict = (...patterns) => ['error', { patterns }]
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results']),
+  globalIgnores(['backups', 'dist', 'coverage', 'playwright-report', 'test-results']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

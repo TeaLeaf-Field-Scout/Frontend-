@@ -2,7 +2,9 @@ import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
 import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
+import { localReporting } from '@/features/analytics'
 import { passwordRecovery, signIn } from '../composition/identity'
+import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
 import { reviewPreviewRoutes } from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
@@ -15,6 +17,10 @@ function appRoutes(): RouteObject[] {
       path: '/login',
       hydrateFallbackElement: <p role="status">Loading sign-in…</p>,
       lazy: async () => {
+        if (localReporting) {
+          const { LoginRoute } = await import('./LoginRoute')
+          return { Component: LoginRoute }
+        }
         const { LoginPage } = await import('@/features/identity/pages')
         return { element: <LoginPage signIn={signIn} /> }
       },
@@ -33,6 +39,7 @@ function appRoutes(): RouteObject[] {
         { path: 'complete', lazy: async () => ({ Component: (await import('@/features/identity/pages')).PasswordResetSuccessPage }) },
       ],
     },
+    ...createAnalyticsRoutes(),
     {
       element: <SessionShell />,
       children: [
