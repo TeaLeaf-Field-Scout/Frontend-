@@ -52,7 +52,7 @@ for (const [width, height] of VIEWPORTS) {
       page.getByRole('textbox', { name: 'Company User ID', exact: true }),
       page.getByLabel('Password', { exact: true }),
       page.getByRole('checkbox', { name: 'Remember User ID' }),
-      page.getByRole('button', { name: 'Forgot password?' }),
+      page.getByRole('link', { name: 'Forgot password?' }),
       logIn,
     ]) {
       await control.scrollIntoViewIfNeeded()
@@ -81,7 +81,7 @@ test('startup opens Login and supports keyboard-only submission', async ({ page 
   const userId = page.getByRole('textbox', { name: 'Company User ID', exact: true })
   const password = page.getByLabel('Password', { exact: true })
   const showPassword = page.getByRole('button', { name: 'Show password' })
-  const recovery = page.getByRole('button', { name: 'Forgot password?' })
+  const recovery = page.getByRole('link', { name: 'Forgot password?' })
   const submit = page.getByRole('button', { name: 'Log In', exact: true })
 
   await expect(userId).toBeVisible()
@@ -103,9 +103,6 @@ test('startup opens Login and supports keyboard-only submission', async ({ page 
   await expect(page.getByRole('checkbox', { name: 'Remember User ID' })).toBeDisabled()
   await page.keyboard.press('Tab')
   await expect(recovery).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('status')).toContainText('Password recovery is unavailable here.')
-  await expect(page).toHaveURL(/\/login$/)
   await page.keyboard.press('Tab')
   await expect(submit).toBeFocused()
 

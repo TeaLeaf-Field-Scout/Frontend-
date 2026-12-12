@@ -1,0 +1,6 @@
+.preview {
+  display: grid;
+  gap: var(--tl-space-16);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}

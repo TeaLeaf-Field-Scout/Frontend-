@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test'
+import { DEVELOPMENT_ACCOUNTS, DEVELOPMENT_PASSWORD } from '../../src/features/identity/infrastructure/developmentAccounts.ts'
+import { registerTestServer } from './fixtures.ts'
+
+const appURL = registerTestServer(test, { fixtureAuth: true })
+
+async function submit(page: import('@playwright/test').Page, userId: string, password: string) {
+  await page.getByRole('textbox', { name: 'Company User ID' }).fill(userId)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Log In', exact: true }).click()
+}
+
+for (const account of DEVELOPMENT_ACCOUNTS) {
+  test(`${account.role} can sign in and signs out to the protected-route login`, async ({ page }) => {
+    await page.goto(appURL('/home'))
+    await expect(page).toHaveURL(/\/login\?next=%2Fhome$/)
+    await submit(page, account.id.toLowerCase(), DEVELOPMENT_PASSWORD)
+    await expect(page).toHaveURL(/\/home$/)
+    await expect(page.getByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
+    await expect(page.getByText('Demo data', { exact: true }).first()).toBeVisible()
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await expect(page).toHaveURL(/\/login\?next=%2Fhome$/)
+    await page.goto(appURL('/home'))
+    await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
+  })
+}
+
+test('rejects malformed IDs, unknown accounts and incorrect passwords', async ({ page }) => {
+  await page.goto(appURL('/login'))
+  await submit(page, 'malformed', DEVELOPMENT_PASSWORD)
+  await expect(page.getByText('Enter a valid User ID, for example USR-003')).toBeVisible()
+  await submit(page, 'USR-9999', DEVELOPMENT_PASSWORD)
+  await expect(page.getByRole('alert')).toContainText('The User ID or password is incorrect.')
+  await submit(page, DEVELOPMENT_ACCOUNTS[0].id, 'incorrect-password')
+  await expect(page.getByRole('alert')).toContainText('The User ID or password is incorrect.')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('uses Home for an external redirect and discards the session on reload', async ({ page }) => {
+  await page.goto(appURL('/login?next=https%3A%2F%2Fexample.test'))
+  await submit(page, DEVELOPMENT_ACCOUNTS[0].id, DEVELOPMENT_PASSWORD)
+  await expect(page).toHaveURL(appURL('/home'))
+  await page.reload()
+  await expect(page).toHaveURL(/\/login\?next=%2Fhome$/)
+})
+
+test('uses Home for a destination that has not been implemented', async ({ page }) => {
+  await page.goto(appURL('/login?next=%2Fadmin'))
+  await submit(page, DEVELOPMENT_ACCOUNTS[0].id, DEVELOPMENT_PASSWORD)
+  await expect(page).toHaveURL(appURL('/home'))
+})

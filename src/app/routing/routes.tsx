@@ -1,25 +1,28 @@
-import { Navigate, type RouteObject } from 'react-router'
-import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
-import { passwordRecovery } from '../composition/identity'
-import { AppLayout } from '../layouts/AppLayout'
-import type { RoleNavigation } from './navigation'
-import type { RouteHandle } from './routeHandle'
+import { Navigate, Outlet, type RouteObject } from 'react-router'
+import { ButtonLink, Card, EmptyState } from '@/shared/components'
+import { WEB_ROLES } from '@/shared/types'
+import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
+import { localReporting } from '@/features/analytics'
+import { passwordRecovery, signIn } from '../composition/identity'
 import { createAnalyticsRoutes } from './analyticsRoutes'
+import { HomePage, SessionShell } from './SessionShell'
+import { reviewPreviewRoutes } from './reviewPreview'
+import type { RouteHandle } from './routeHandle'
+import { RequireRole } from './sessionGuards'
 
-const title = 'TeaLeaf Field Scout'
-const navigation: RoleNavigation = {
-  groups: [{ label: 'Overview', items: [{ label: 'Home', to: '/home', icon: 'home', end: true }] }],
-}
-
-export function createAppRoutes(): RouteObject[] {
+function appRoutes(): RouteObject[] {
   return [
     { path: '/', element: <Navigate to="/login" replace /> },
     {
       path: '/login',
       hydrateFallbackElement: <p role="status">Loading sign-in…</p>,
       lazy: async () => {
-        const { LoginRoute } = await import('./LoginRoute')
-        return { Component: LoginRoute }
+        if (localReporting) {
+          const { LoginRoute } = await import('./LoginRoute')
+          return { Component: LoginRoute }
+        }
+        const { LoginPage } = await import('@/features/identity/pages')
+        return { element: <LoginPage signIn={signIn} /> }
       },
     },
     {
@@ -38,13 +41,15 @@ export function createAppRoutes(): RouteObject[] {
     },
     ...createAnalyticsRoutes(),
     {
-      element: <AppLayout navigation={navigation} />,
+      element: <SessionShell />,
       children: [
         {
-          path: '/home',
-          element: <PageHeader title={title} />,
+          path: SIGNED_IN_HOME,
+          element: <RequireRole roles={WEB_ROLES}><HomePage /></RequireRole>,
           handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
         },
+        // The read-only fixture preview is available only in development.
+        ...(import.meta.env.DEV ? reviewPreviewRoutes : []),
         {
           path: '*',
           element: (
@@ -52,13 +57,22 @@ export function createAppRoutes(): RouteObject[] {
               <EmptyState
                 title="Page not found"
                 message="This address does not match any page in TeaLeaf Field Scout."
-                action={<ButtonLink to="/home" variant="secondary">Go home</ButtonLink>}
+                action={<ButtonLink to={SIGNED_IN_HOME} variant="secondary">Go home</ButtonLink>}
               />
             </Card>
           ),
           handle: { breadcrumbs: [{ label: 'Page not found' }] } satisfies RouteHandle,
         },
       ],
+    },
+  ]
+}
+
+export function createAppRoutes(): RouteObject[] {
+  return [
+    {
+      element: <SessionProvider><Outlet /></SessionProvider>,
+      children: appRoutes(),
     },
   ]
 }

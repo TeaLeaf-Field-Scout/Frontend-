@@ -14,7 +14,7 @@ const screens = [
 const widths = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920, 3840]
 
 test.describe('Analytics fixture preview', () => {
-  const url = registerTestServer(test, 'demo')
+  const url = registerTestServer(test, { analyticsMode: 'demo' })
 
   for (const [path, label, title] of screens) {
     test(`${label} loads through the sidebar and fits the supported widths`, async ({ page }, testInfo) => {
@@ -116,7 +116,28 @@ test.describe('Analytics access boundaries', () => {
 })
 
 test.describe('Local Analytics session failures', () => {
-  const url = registerTestServer(test, 'local')
+  const url = registerTestServer(test, { analyticsMode: 'local' })
+
+  test('local reporting sign-in preserves the team session boundary', async ({ page }) => {
+    const profile = { id: 'reporting-test-user', name: 'Reporting test user', reporting: false,
+      signedInAt: '2026-01-01T00:00:00.000Z', csrfToken: 'a'.repeat(64) }
+    const reports: string[] = []
+    page.on('request', request => { if (request.url().includes('/api/v1/analytics/')) reports.push(request.url()) })
+    await page.route('**/api/v1/local-auth/login', route => {
+      expect(route.request().postDataJSON().userId).toBe('USR-003')
+      return route.fulfill({ json: profile })
+    })
+    await page.route('**/api/v1/local-auth/session', route => route.fulfill({ json: profile }))
+    await page.goto(url('/login'))
+    await page.getByRole('textbox', { name: 'Company User ID' }).fill('usr-003')
+    await page.getByLabel('Password', { exact: true }).fill('synthetic-test-password')
+    await page.getByRole('button', { name: 'Log In', exact: true }).click()
+    await expect(page).toHaveURL(url('/analytics'))
+    await expect(page.getByText('Analytics access denied')).toBeVisible()
+    expect(reports).toEqual([])
+    await page.goto(url('/home'))
+    await expect(page).toHaveURL(url('/login?next=%2Fhome'))
+  })
 
   test('an unauthorized session goes to login before any report fetch', async ({ page }) => {
     const requests: string[] = []

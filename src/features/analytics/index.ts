@@ -4,4 +4,4 @@ export { AnalyticsContext, type AnalyticsServices } from './presentation/service
 export type * from './domain/models'
 export { ANALYTICS_PATHS, ANALYTICS_SCREENS, STATUSES as ANALYTICS_STATUSES } from './domain/models'
 export { ANALYTICS_TITLES, analyticsDemoPath } from './domain/models'
-export { analyticsDemo } from './infrastructure/localSession'
+export { analyticsDemo, localReporting } from './infrastructure/localSession'
