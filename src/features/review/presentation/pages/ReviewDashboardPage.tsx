@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { BarList, Button, ButtonLink, Card, DataTable, EmptyState, KpiCard, PageHeader, usePageBreadcrumbs } from '@/shared/components'
 import { Icon } from '@/shared/design-system'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
-import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending } from '../../domain/rules'
-import { correctionQueuePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending, scopedReferrals } from '../../domain/rules'
+import { correctionQueuePath, quarantinePath, referralsPath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { formatDate, formatLongDate, formatShortDate, reviewPaths } from '../components/format'
 import { IdLink } from '../components/parts'
@@ -48,6 +48,7 @@ export function ReviewDashboardPage({
         const ids = (filter: (item: ReviewObservation) => boolean) => observations.filter(filter).map((item) => item.id).join(', ')
         const submitted = observations.filter((item) => item.reviewStatus === 'submitted').sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
         const openCorrections = workspace.corrections.filter((item) => isOpenCorrection(item.status))
+        const referrals = scopedReferrals(workspace)
         const attention = attentionItems(workspace)
         const estateLabel = workspace.estates.map((estate) => `${estate.name} (${estate.id})`).join(', ')
         return (
@@ -76,8 +77,8 @@ export function ReviewDashboardPage({
               <DashboardKpi to={preview ? correctionQueuePath : reviewPaths.corrections}>
                 <KpiCard label="Open corrections" value={openCorrections.length} icon="edit" tone="warning" caption={openCorrections.map((item) => item.id).join(', ') || 'None'} />
               </DashboardKpi>
-              <DashboardKpi to={preview ? undefined : reviewPaths.referrals}>
-                <KpiCard label="Active referrals" value={workspace.referrals.length} icon="send" tone="success" caption={workspace.referrals.map((item) => item.id).join(', ') || 'None'} />
+              <DashboardKpi to={preview ? referralsPath : reviewPaths.referrals}>
+                <KpiCard label="Active referrals" value={referrals.length} icon="send" tone="success" caption={referrals.map((item) => item.id).join(', ') || 'None'} />
               </DashboardKpi>
               <Link className={styles.kpiLink} to={`${queuePath}?status=verified`}>
                 <KpiCard label="Verified" value={status.verified} icon="check" tone="success" caption={ids((item) => item.reviewStatus === 'verified') || 'None'} />
@@ -98,9 +99,12 @@ export function ReviewDashboardPage({
                 ) : (
                   <ul className={styles.attention}>
                     {attention.map((item) => {
-                      const to = preview
-                        ? item.to.startsWith('/review/observations/') ? observationPath(item.id) : undefined
-                        : item.to
+                      let to: string | undefined = item.to
+                      if (preview) {
+                        if (item.to.startsWith('/review/observations/')) to = observationPath(item.id)
+                        else if (item.to === `${reviewPaths.quarantine}/${item.id}`) to = quarantinePath
+                        else to = undefined
+                      }
                       const text = (
                         <span>
                             <span className={styles.attentionTitle}>{item.title}</span>

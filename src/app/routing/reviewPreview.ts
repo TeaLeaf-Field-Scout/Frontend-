@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
-import { correctionQueuePath, correctionQueueSegment, dashboardPath, observationPath, observationSegment, queuePath, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
+import { correctionQueuePath, correctionQueueSegment, dashboardPath, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
@@ -54,6 +54,18 @@ export const reviewPreviewNavigation: RoleNavigation = {
           to: correctionQueuePath,
           icon: 'edit',
         },
+        {
+          label: 'Expert Referrals',
+          to: referralsPath,
+          icon: 'send',
+          end: true,
+        },
+        {
+          label: 'Quarantine',
+          to: quarantinePath,
+          icon: 'archive',
+          end: true,
+        },
       ],
     },
   ],
@@ -69,6 +81,32 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
       return { Component: ReviewPreviewLayout }
     },
     children: [
+      {
+        path: quarantineSegment,
+        lazy: async () => {
+          const { QuarantineQueuePage } = await import('@/features/review/presentation/pages/QuarantineQueuePage')
+          return { Component: QuarantineQueuePage }
+        },
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Quarantine Queue' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: referralsSegment,
+        lazy: async () => {
+          const { ReferralsPage } = await import('@/features/review/presentation/pages/ReferralsPage')
+          return { Component: ReferralsPage }
+        },
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Expert Referrals' },
+          ],
+        } satisfies RouteHandle,
+      },
       {
         path: correctionQueueSegment,
         lazy: async () => {

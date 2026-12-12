@@ -19,6 +19,22 @@ import type {
 
 export type FieldErrors = Record<string, string>
 
+/** Limit the presentation to the estate/division pairs already supplied by the workspace. */
+export function scopedReferrals({ referrals, estates, divisions }: ReviewWorkspace) {
+  return referrals.filter(({ observation: { estate, division } }) =>
+    isWorkspacePair(estates, divisions, estate.id, division.id),
+  )
+}
+
+export function scopedIngestionQuarantine({ quarantine, estates, divisions }: ReviewWorkspace) {
+  return quarantine.filter(({ estate, division }) => isWorkspacePair(estates, divisions, estate.id, division.id))
+}
+
+function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewWorkspace['divisions'], estateId: string, divisionId: string) {
+  return estates.some(({ id }) => id === estateId)
+    && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
+}
+
 /** Status after each observation decision (REV-04/05/06/12 "Resulting status"). */
 export const RESULTING_STATUS = {
   verify: 'verified',
@@ -246,7 +262,7 @@ export function attentionItems(workspace: ReviewWorkspace): AttentionItem[] {
     const open = item.assignments.filter((row) => ['draft', 'assigned', 'in_progress'].includes(row.status)).length
     items.push({ id: item.id, title: `${item.id} · ${item.division.name} restricted`, detail: `Restricted Operations · ${open ? `${open} open quarantine assignment${open === 1 ? '' : 's'}` : 'no quarantine assignment yet'}`, to: `/review/quarantine/divisions/${item.id}` })
   }
-  for (const item of workspace.quarantine) {
+  for (const item of scopedIngestionQuarantine(workspace)) {
     const to = `/review/quarantine/${item.id}`
     if (item.state === 'released_pending_ingest') items.push({ id: item.id, title: `${item.id} released, pending ingest`, detail: `${item.division.name} · waiting for ingest receipt`, to })
     if (item.state === 'pending_decision') items.push({ id: item.id, title: `${item.id} pending decision`, detail: `${item.division.name} · supervisor decision required`, to })

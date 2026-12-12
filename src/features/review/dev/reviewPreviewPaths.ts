@@ -4,6 +4,10 @@ export const queuePath = '/dev/reviews'
 export const dashboardPath = `${queuePath}/dashboard`
 export const correctionQueueSegment = 'corrections'
 export const correctionQueuePath = `${queuePath}/${correctionQueueSegment}`
+export const referralsSegment = 'referrals'
+export const referralsPath = `${queuePath}/${referralsSegment}`
+export const quarantineSegment = 'quarantine'
+export const quarantinePath = `${queuePath}/${quarantineSegment}`
 export const observationSegment = 'observations'
 export const observationPath = `${queuePath}/${observationSegment}`
 
