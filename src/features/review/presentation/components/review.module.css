@@ -52,12 +52,23 @@
   align-items: start;
 }
 
-/* REV-03: evidence · observation/history · decision (810 / 565 / 440 in Figma). */
+/* Observation Details: evidence/referral and observation/history. */
 .reviewGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(280px, 0.78fr);
-  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
   align-items: start;
+}
+
+.evidenceRevision {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evidenceRevision > .subheading,
+.evidenceRevision > .caption {
+  margin: 0;
 }
 
 /* REV-04–06, REV-10–12: summary column + form column (650 / 1190 in Figma). */
@@ -491,7 +502,7 @@
 
 .lifecycle li {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: start;
 }
@@ -529,14 +540,6 @@
 @media (max-width: 1439px) {
   .kpiRow {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .reviewGrid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .reviewGrid > :last-child {
-    grid-column: 1 / -1;
   }
 }
 
@@ -581,10 +584,4 @@
   .kpiRow4 {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.rowActions {
-  display: inline-flex;
-  gap: 8px;
-  justify-content: flex-end;
 }

@@ -4,6 +4,7 @@ import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
 import { ReviewContext, type ReviewServices } from '../presentation/services/reviewServices'
 import { dashboardWorkspace } from '../testing/dashboardWorkspace'
+import { getObservationReviewFixture } from '../testing/observationDetailsFixture'
 import styles from './ReviewPreviewLayout.module.css'
 
 async function unavailable(): Promise<never> {
@@ -15,7 +16,7 @@ const port: ReviewPort = {
     signal?.throwIfAborted()
     return structuredClone(dashboardWorkspace)
   },
-  getObservationReview: unavailable,
+  getObservationReview: getObservationReviewFixture,
   claim: unavailable,
   verify: unavailable,
   flag: unavailable,

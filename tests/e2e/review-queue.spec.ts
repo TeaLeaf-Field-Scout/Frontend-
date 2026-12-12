@@ -142,24 +142,35 @@ test.describe('Observation Review queue interactions', () => {
     await expect(reset).toBeDisabled()
   })
 
-  test('shows OBS-005 on Resubmitted with unavailable actions and no detail links', async ({ page }) => {
+  test('opens Details from the observation ID and reaches comparison while preserving the queue status', async ({ page }) => {
     await page.goto(appURL(queuePath))
 
     await page.getByRole('tab', { name: /^Resubmitted\s*1$/ }).click()
     const resubmittedURL = appURL(`${queuePath}?status=resubmitted`)
     await expect(page).toHaveURL(resubmittedURL)
     await expect(observationIds(page)).toHaveText(['OBS-005'])
-    await expect(page.getByText('Observation details and review actions are unavailable in this development preview.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Select an observation ID to view its read-only details.')).toBeVisible()
     const table = page.getByRole('table', { name: queueTableName })
-    await expect(table.getByRole('button', { name: 'Compare OBS-005' })).toBeDisabled()
-    await expect(table.getByRole('button', { name: 'Review OBS-005' })).toBeDisabled()
-    await expect(table.getByRole('link')).toHaveCount(0)
-
-    await table.getByRole('cell', { name: 'OBS-005', exact: true }).click()
+    await expect(table.getByRole('columnheader')).toHaveCount(4)
+    for (const name of ['Observation', 'Division', 'Field worker', 'Review status']) {
+      await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    }
+    const row = table.getByRole('row', { name: /OBS-005/ })
+    await expect(row).not.toHaveAttribute('tabindex')
+    await expect(row.getByRole('link')).toHaveCount(1)
+    await expect(row.getByRole('button')).toHaveCount(0)
+    const observation = row.getByRole('link', { name: 'OBS-005', exact: true })
+    await expect(observation).toHaveAttribute('href', `${queuePath}/observations/OBS-005?status=resubmitted`)
+    await observation.click()
+    await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
+    await page.getByRole('link', { name: 'Compare Versions' }).click()
+    await expect(page).toHaveURL(appURL(`${queuePath}/observations/OBS-005/compare?status=resubmitted`))
+    await expect(page.getByRole('heading', { name: 'Compare Versions · OBS-005' })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
+    await page.goBack()
     await expect(page).toHaveURL(resubmittedURL)
-    await page.getByRole('tab', { name: /^All\s*15$/ }).click()
-    await expect(observationIds(page)).toHaveCount(15)
-    await expect(table.getByRole('link')).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: /^Resubmitted\s*1$/, selected: true })).toBeVisible()
   })
 
   for (const { width, height, mobile } of [
@@ -187,22 +198,23 @@ test.describe('Observation Review queue interactions', () => {
       await expect(resubmitted).toBeInViewport()
       await expect(resubmitted).toHaveAttribute('aria-selected', 'true')
       const scrollArea = page.getByRole('region', { name: `${queueTableName} scroll area` })
-      const observation = scrollArea.getByRole('cell', { name: 'OBS-005', exact: true })
+      const observation = scrollArea.getByRole('link', { name: 'OBS-005', exact: true })
       await observation.scrollIntoViewIfNeeded()
       await expect(observation).toBeInViewport()
-      for (const name of ['Compare OBS-005', 'Review OBS-005']) {
-        const action = scrollArea.getByRole('button', { name, exact: true })
-        await action.scrollIntoViewIfNeeded()
-        await expect(action).toBeInViewport()
-        await expect(action).toBeDisabled()
-      }
+      await expect(observation).toBeEnabled()
+      const status = scrollArea.getByRole('cell', { name: 'Resubmitted', exact: true })
+      await status.scrollIntoViewIfNeeded()
+      await expect(status).toBeInViewport()
 
       if (mobile) {
         await expect.poll(() => tabs.evaluate((element) => element.scrollLeft), { message: 'Status tab strip scrolls horizontally' }).toBeGreaterThan(0)
-        await expect.poll(() => scrollArea.evaluate((element) => element.scrollLeft), { message: 'Table scroll area reveals the rightmost actions' }).toBeGreaterThan(0)
+        const hasOverflow = await scrollArea.evaluate((element) => element.scrollWidth > element.clientWidth)
+        if (hasOverflow) {
+          await expect.poll(() => scrollArea.evaluate((element) => element.scrollLeft), { message: 'Table scroll area reveals the rightmost status' }).toBeGreaterThan(0)
+        }
       }
       const pageWidth = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth))
-      expect(pageWidth, 'Page width with the Resubmitted actions displayed').toBeLessThanOrEqual(width)
+      expect(pageWidth, 'Page width with the Resubmitted observation displayed').toBeLessThanOrEqual(width)
     })
   }
 })

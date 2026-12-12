@@ -17,7 +17,8 @@ const tableName = 'Observations awaiting or completed review'
 function renderQueue({
   entry = queuePath,
   getWorkspace = async () => workspace,
-}: { entry?: string; getWorkspace?: ReviewPort['getWorkspace'] } = {}) {
+  preview = false,
+}: { entry?: string; getWorkspace?: ReviewPort['getWorkspace']; preview?: boolean } = {}) {
   const unavailableOperation = vi.fn(async () => {
     throw new Error('Observation Review should only load the Review workspace')
   })
@@ -47,7 +48,7 @@ function renderQueue({
         <ReviewContext.Provider value={{ port, clock, demo: true }}>
           <PageBreadcrumbsProvider>
             <Routes>
-              <Route path={queuePath} element={<ReviewQueuePage />} />
+              <Route path={queuePath} element={<ReviewQueuePage preview={preview} />} />
               <Route path="*" element={null} />
             </Routes>
             <Location />
@@ -152,24 +153,25 @@ describe('Observation Review Queue', () => {
     await waitFor(() => expect(observationCells(table)).toHaveLength(15))
   })
 
-  it('keeps resubmitted Compare and Review actions disabled without mutating or navigating', async () => {
+  it('links the resubmitted observation once without an Actions column or a mutation', async () => {
     const entry = `${queuePath}?status=resubmitted`
-    const { queryClient, unavailableOperation } = renderQueue({ entry })
-
-    const compare = await screen.findByRole('button', { name: 'Compare OBS-005' })
-    const review = screen.getByRole('button', { name: 'Review OBS-005' })
-    const location = screen.getByRole('status', { name: 'Current route' })
-    const locationKey = location.getAttribute('data-location-key')
-    expect(compare).toBeDisabled()
-    expect(review).toBeDisabled()
-
-    await userEvent.click(compare)
-    await userEvent.click(review)
+    const { queryClient, unavailableOperation } = renderQueue({ entry, preview: true })
+    const observation = await screen.findByRole('link', { name: 'OBS-005' })
+    const table = screen.getByRole('table', { name: tableName })
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4)
+    for (const name of ['Observation', 'Division', 'Field worker', 'Review status']) {
+      expect(within(table).getByRole('columnheader', { name })).toBeVisible()
+    }
+    const row = within(table).getByRole('row', { name: /OBS-005/ })
+    expect(within(row).getAllByRole('link')).toEqual([observation])
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+    expect(row).not.toHaveAttribute('tabindex')
+    expect(observation).toHaveAttribute('href', `${queuePath}/observations/OBS-005?status=resubmitted`)
+    await userEvent.click(observation)
 
     expect(unavailableOperation).not.toHaveBeenCalled()
     expect(queryClient.getMutationCache().getAll()).toHaveLength(0)
-    expect(location).toHaveTextContent(entry)
-    expect(location).toHaveAttribute('data-location-key', locationKey)
+    expect(screen.getByRole('status', { name: 'Current route' })).toHaveTextContent(`${queuePath}/observations/OBS-005?status=resubmitted`)
   })
 
   it('excludes archived observations and counts them in Observation History', async () => {

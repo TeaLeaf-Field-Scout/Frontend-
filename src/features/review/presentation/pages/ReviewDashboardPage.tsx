@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { BarList, ButtonLink, Card, DataTable, EmptyState, KpiCard, PageHeader, usePageBreadcrumbs } from '@/shared/components'
+import { BarList, Button, ButtonLink, Card, DataTable, EmptyState, KpiCard, PageHeader, usePageBreadcrumbs } from '@/shared/components'
 import { Icon } from '@/shared/design-system'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
 import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending } from '../../domain/rules'
+import { correctionQueuePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { formatDate, formatLongDate, formatShortDate, reviewPaths } from '../components/format'
 import { IdLink } from '../components/parts'
@@ -23,14 +25,20 @@ const DISTRIBUTION: Array<[ReviewStatus, string]> = [
 ]
 const DIVISION_COLORS = ['#2e7d32', '#7cb342', '#4f9d69']
 
+function DashboardKpi({ to, children }: { to?: string; children: ReactNode }) {
+  return to ? <Link className={styles.kpiLink} to={to}>{children}</Link> : children
+}
+
 /** REV-01 Supervisor Dashboard. */
 export function ReviewDashboardPage({
   queuePath = reviewPaths.queue,
-}: { queuePath?: string } = {}) {
+  preview = false,
+}: { queuePath?: string; preview?: boolean } = {}) {
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Dashboard' }])
   const query = useReviewWorkspace()
   const now = useReviewClock()
   const navigate = useNavigate()
+  const observationPath = preview ? reviewPreviewPaths.observation : reviewPaths.observation
 
   return (
     <QueryBoundary query={query} label="supervisor dashboard">
@@ -49,9 +57,9 @@ export function ReviewDashboardPage({
               subtitle={`${estateLabel} · ${observations.length} observations in your scope · ${formatLongDate(now)}`}
               actions={
                 <>
-                  <ButtonLink variant="secondary" icon="download" to={reviewPaths.assignments}>
-                    Fieldwork Assignments
-                  </ButtonLink>
+                  {preview ? <Button variant="secondary" icon="download" disabled>Fieldwork Assignments</Button> : (
+                    <ButtonLink variant="secondary" icon="download" to={reviewPaths.assignments}>Fieldwork Assignments</ButtonLink>
+                  )}
                   <ButtonLink icon="inbox" to={queuePath}>
                     Observation Review
                   </ButtonLink>
@@ -65,12 +73,12 @@ export function ReviewDashboardPage({
               <Link className={styles.kpiLink} to={`${queuePath}?status=in_review`}>
                 <KpiCard label="In review" value={status.in_review} icon="eye" tone="purple" caption={ids((item) => item.reviewStatus === 'in_review') || 'None'} />
               </Link>
-              <Link className={styles.kpiLink} to={reviewPaths.corrections}>
+              <DashboardKpi to={preview ? correctionQueuePath : reviewPaths.corrections}>
                 <KpiCard label="Open corrections" value={openCorrections.length} icon="edit" tone="warning" caption={openCorrections.map((item) => item.id).join(', ') || 'None'} />
-              </Link>
-              <Link className={styles.kpiLink} to={reviewPaths.referrals}>
+              </DashboardKpi>
+              <DashboardKpi to={preview ? undefined : reviewPaths.referrals}>
                 <KpiCard label="Active referrals" value={workspace.referrals.length} icon="send" tone="success" caption={workspace.referrals.map((item) => item.id).join(', ') || 'None'} />
-              </Link>
+              </DashboardKpi>
               <Link className={styles.kpiLink} to={`${queuePath}?status=verified`}>
                 <KpiCard label="Verified" value={status.verified} icon="check" tone="success" caption={ids((item) => item.reviewStatus === 'verified') || 'None'} />
               </Link>
@@ -89,17 +97,23 @@ export function ReviewDashboardPage({
                   <EmptyState title="Nothing needs your attention" message="Open corrections, follow-up flags and quarantine items appear here." icon="check" />
                 ) : (
                   <ul className={styles.attention}>
-                    {attention.map((item) => (
-                      <li key={`${item.id}-${item.title}`}>
-                        <Link className={styles.attentionLink} to={item.to}>
-                          <span>
+                    {attention.map((item) => {
+                      const to = preview
+                        ? item.to.startsWith('/review/observations/') ? observationPath(item.id) : undefined
+                        : item.to
+                      const text = (
+                        <span>
                             <span className={styles.attentionTitle}>{item.title}</span>
-                            <span className={styles.attentionDetail}>{item.detail}</span>
-                          </span>
-                          <Icon name="right" size={16} />
-                        </Link>
-                      </li>
-                    ))}
+                            <span className={styles.attentionDetail}>{preview ? item.detail.replace('decide approve or reject', 'awaiting supervisor decision') : item.detail}</span>
+                        </span>
+                      )
+                      return (
+                        <li key={`${item.id}-${item.title}`}>
+                          {to ? <Link className={styles.attentionLink} to={to}>{text}<Icon name="right" size={16} /></Link>
+                            : <div className={styles.attentionLink}>{text}</div>}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </Card>
@@ -129,10 +143,10 @@ export function ReviewDashboardPage({
                 caption="Oldest awaiting review"
                 rows={submitted.slice(0, 3)}
                 rowKey={(row) => row.id}
-                onRowActivate={(row) => navigate(reviewPaths.observation(row.id))}
+                onRowActivate={preview ? undefined : (row) => navigate(observationPath(row.id))}
                 empty={<EmptyState title="No observations awaiting review" icon="check" />}
                 columns={[
-                  { id: 'observation', header: 'Observation', cell: (row) => <IdLink to={reviewPaths.observation(row.id)}>{row.id}</IdLink> },
+                  { id: 'observation', header: 'Observation', cell: (row) => <IdLink to={observationPath(row.id)}>{row.id}</IdLink> },
                   { id: 'division', header: 'Division', cell: (row) => row.division.name },
                   { id: 'disease', header: 'Suspected disease', cell: (row) => row.suspectedDisease.name },
                   { id: 'captured', header: 'Captured', cell: (row) => formatDate(row.capturedAt) },
@@ -143,8 +157,8 @@ export function ReviewDashboardPage({
                     header: 'Action',
                     align: 'end',
                     cell: (row) => (
-                      <Link className={styles.idLink} to={reviewPaths.observation(row.id)} aria-label={`Review ${row.id}`}>
-                        Review →
+                      <Link className={styles.idLink} to={observationPath(row.id)} tabIndex={preview ? -1 : undefined} aria-label={`${preview ? 'View details for' : 'Review'} ${row.id}`}>
+                        {preview ? 'View details' : 'Review'} →
                       </Link>
                     ),
                   },

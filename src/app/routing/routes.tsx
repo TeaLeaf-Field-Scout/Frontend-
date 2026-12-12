@@ -7,10 +7,10 @@ import {
   PageHeader,
 } from '@/shared/components'
 import { passwordRecovery, signIn } from '../composition/identity'
+import { dashboardPath } from '@/features/review/dev/reviewPreviewPaths'
 import { AppLayout } from '../layouts/AppLayout'
 import type { RoleNavigation } from './navigation'
 import {
-  dashboardPath,
   reviewPreviewNavigation,
   reviewPreviewRoutes,
 } from './reviewPreview'

@@ -15,25 +15,15 @@ import {
 import { useDebouncedValue, useTableSort } from '@/shared/hooks'
 import { paginate } from '@/shared/utilities/pagination'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
+import { reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 
 /** Review Queue sections in lifecycle order (Correction Requested, which waits for the worker, follows them). */
 const TAB_ORDER: readonly ReviewStatus[] = ['submitted', 'in_review', 'verified', 'flagged', 'referred', 'resubmitted', 'decision', 'correction_requested']
 
-/** What the Supervisor does next with an observation in each section (the actions are on its details page). */
-const TAB_HINT: Partial<Record<Tab, string>> = {
-  submitted: 'Open an observation and choose Start Review to move it to In Review.',
-  in_review: 'Open an observation to Verify Observation or Flag Observation.',
-  verified: 'Open an observation to Refer to Expert or End Process.',
-  flagged: 'Open an observation to Request Correction or End Process.',
-  referred: 'Waiting for the disease expert to confirm a diagnosis.',
-  resubmitted: 'The field worker sent a corrected revision. Compare it with the original, or Review it.',
-  decision: 'The expert decision is in (read-only). Open an observation to View Decision or End Process.',
-  correction_requested: 'Waiting for the field worker to send a corrected revision.',
-}
 import { countBy } from '../../domain/rules'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { reviewPaths } from '../components/format'
-import { Person } from '../components/parts'
+import { IdLink, Person } from '../components/parts'
 import { useReviewWorkspace } from '../services/queries'
 import { useReviewServices } from '../services/reviewServices'
 import { useReviewClock } from '../services/useReviewClock'
@@ -47,7 +37,7 @@ const DAY = 86_400_000
 const isTab = (value: string | null): value is Tab => value === 'all' || REVIEW_STATUSES.includes(value as ReviewStatus)
 
 /** REV-02 Observation Review (formerly the Review Queue). */
-export function ReviewQueuePage() {
+export function ReviewQueuePage({ preview = false }: { preview?: boolean } = {}) {
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Observation Review' }])
   const query = useReviewWorkspace()
   return (
@@ -59,17 +49,25 @@ export function ReviewQueuePage() {
           archived={workspace.observations.filter((item) => item.archivedAt).length}
           estateIds={workspace.estates.map((estate) => estate.id)}
           divisions={workspace.divisions}
+          preview={preview}
         />
       )}
     </QueryBoundary>
   )
 }
 
-function Queue({ observations, archived, estateIds, divisions }: { observations: ReviewObservation[]; archived: number; estateIds: string[]; divisions: Array<{ id: string; name: string }> }) {
+function Queue({ observations, archived, estateIds, divisions, preview }: {
+  observations: ReviewObservation[]
+  archived: number
+  estateIds: string[]
+  divisions: Array<{ id: string; name: string }>
+  preview: boolean
+}) {
   const { demo } = useReviewServices()
   const now = useReviewClock()
   const [params, setParams] = useSearchParams()
   const statusParam = params.get('status')
+  const detailsPath = (id: string) => reviewPreviewPaths.observation(id, params.toString())
   const tab: Tab = isTab(statusParam) ? statusParam : 'all'
   const [search, setSearch] = useState('')
   const [division, setDivision] = useState('all')
@@ -138,12 +136,13 @@ function Queue({ observations, archived, estateIds, divisions }: { observations:
         onChange={changeTab}
         items={[{ id: 'all', label: 'All', count: observations.length }, ...TAB_ORDER.map((status) => ({ id: status, label: REVIEW_STATUS_LABEL[status], count: counts[status] }))]}
       />
-      {TAB_HINT[tab] && (
-        <p className={styles.note}>
-          {tab === 'referred' || tab === 'correction_requested'
-            ? TAB_HINT[tab]
-            : 'Observation details and review actions are unavailable in this development preview.'}
-        </p>
+      {preview ? (
+        <p className={styles.note}>Select an observation ID to view its read-only details.</p>
+      ) : (
+        <>
+          {tab === 'referred' && <p className={styles.note}>Waiting for the disease expert to confirm a diagnosis.</p>}
+          {tab === 'correction_requested' && <p className={styles.note}>Waiting for the field worker to send a corrected revision.</p>}
+        </>
       )}
       <Card>
         <div className={styles.filterBar}>
@@ -186,28 +185,10 @@ function Queue({ observations, archived, estateIds, divisions }: { observations:
           }}
           empty={<EmptyState title="No observations match these filters" message="Change the status tab, search or filters to see more observations." />}
           columns={[
-            { id: 'observation', header: 'Observation', sortable: true, cell: (row) => row.id },
+            { id: 'observation', header: 'Observation', sortable: true, cell: (row) => preview ? <IdLink to={detailsPath(row.id)}>{row.id}</IdLink> : row.id },
             { id: 'division', header: 'Division', sortable: true, cell: (row) => row.division.name },
             { id: 'worker', header: 'Field worker', sortable: true, cell: (row) => <Person name={row.fieldWorker.fullName} /> },
             { id: 'status', header: 'Review status', sortable: true, cell: (row) => <ReviewStatusBadge status={row.reviewStatus} /> },
-            // Resubmitted section: the two actions for a corrected revision. Other sections open the details page.
-            ...(tab === 'resubmitted'
-              ? [{
-                  id: 'actions',
-                  header: 'Actions',
-                  align: 'end' as const,
-                  cell: (row: ReviewObservation) => (
-                    <span className={styles.rowActions}>
-                      <Button variant="secondary" disabled aria-label={`Compare ${row.id}`}>
-                        Compare
-                      </Button>
-                      <Button disabled aria-label={`Review ${row.id}`}>
-                        Review
-                      </Button>
-                    </span>
-                  ),
-                }]
-              : []),
           ]}
         />
         {filtered.length > 0 && <Pagination page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} itemLabel="observations" />}

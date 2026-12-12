@@ -1,11 +1,24 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
+import { correctionQueuePath, correctionQueueSegment, dashboardPath, observationPath, observationSegment, queuePath, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
-const previewRoot = '/dev/reviews'
-export const dashboardPath = `${previewRoot}/dashboard`
-export const queuePath = previewRoot
+const observationRoute = `${observationSegment}/:observationId`
+
+function observationBreadcrumbs(compare: boolean): RouteHandle {
+  return {
+    breadcrumbs: ({ observationId }, search) => [
+      { label: 'Review', to: dashboardPath },
+      { label: 'Observation Review', to: reviewPreviewPaths.queue(search) },
+      ...(observationId ? [{
+        label: observationId,
+        to: compare ? reviewPreviewPaths.observation(observationId, search) : undefined,
+      }] : []),
+      ...(compare ? [{ label: 'Compare Versions' }] : []),
+    ],
+  }
+}
 
 /**
  * Review sidebar order and canonical production paths.
@@ -34,15 +47,21 @@ export const reviewPreviewNavigation: RoleNavigation = {
           to: queuePath,
           icon: 'inbox',
           end: true,
+          activePaths: [observationPath],
+        },
+        {
+          label: 'Corrections',
+          to: correctionQueuePath,
+          icon: 'edit',
         },
       ],
     },
   ],
 }
 
-export const reviewPreviewRoutes: RouteObject[] = [
+export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
   {
-    path: previewRoot,
+    path: queuePath,
     lazy: async () => {
       const { ReviewPreviewLayout } = await import(
         '@/features/review/dev/ReviewPreviewLayout'
@@ -51,13 +70,55 @@ export const reviewPreviewRoutes: RouteObject[] = [
     },
     children: [
       {
+        path: correctionQueueSegment,
+        lazy: async () => {
+          const { CorrectionQueuePage } = await import('@/features/review/presentation/pages/CorrectionQueuePage')
+          return { Component: CorrectionQueuePage }
+        },
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Correction Queue' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: `${correctionQueueSegment}/:correctionId`,
+        lazy: async () => {
+          const { CorrectionDetailPage } = await import('@/features/review/presentation/pages/CorrectionDetailPage')
+          return { Component: CorrectionDetailPage }
+        },
+        handle: {
+          breadcrumbs: ({ correctionId }, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Correction Queue', to: reviewPreviewPaths.correctionQueue(search) },
+            { label: correctionId ?? 'Correction Details' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: `${correctionQueueSegment}/:correctionId/compare`,
+        lazy: async () => {
+          const { CorrectionComparePage } = await import('@/features/review/presentation/pages/CorrectionComparePage')
+          return { Component: CorrectionComparePage }
+        },
+        handle: {
+          breadcrumbs: ({ correctionId }, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Correction Queue', to: reviewPreviewPaths.correctionQueue(search) },
+            ...(correctionId ? [{ label: correctionId, to: reviewPreviewPaths.correction(correctionId, search) }] : []),
+            { label: 'Compare Revision' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
         path: 'dashboard',
         lazy: async () => {
           const { ReviewDashboardPage } = await import(
             '@/features/review/presentation/pages/ReviewDashboardPage'
           )
           return {
-            Component: () => createElement<{ queuePath?: string }>(ReviewDashboardPage, { queuePath }),
+            Component: () => createElement<{ queuePath?: string; preview?: boolean }>(ReviewDashboardPage, { queuePath, preview: true }),
           }
         },
         handle: {
@@ -73,7 +134,7 @@ export const reviewPreviewRoutes: RouteObject[] = [
           const { ReviewQueuePage } = await import(
             '@/features/review/presentation/pages/ReviewQueuePage'
           )
-          return { Component: ReviewQueuePage }
+          return { Component: () => createElement<{ preview?: boolean }>(ReviewQueuePage, { preview: true }) }
         },
         handle: {
           breadcrumbs: [
@@ -82,6 +143,22 @@ export const reviewPreviewRoutes: RouteObject[] = [
           ],
         } satisfies RouteHandle,
       },
+      {
+        path: observationRoute,
+        lazy: async () => {
+          const { ObservationReviewPage } = await import('@/features/review/presentation/pages/ObservationReviewPage')
+          return { Component: () => createElement<{ preview?: boolean }>(ObservationReviewPage, { preview: true }) }
+        },
+        handle: observationBreadcrumbs(false),
+      },
+      {
+        path: `${observationRoute}/compare`,
+        lazy: async () => {
+          const { ObservationComparePage } = await import('@/features/review/presentation/pages/ObservationComparePage')
+          return { Component: () => createElement<{ preview?: boolean }>(ObservationComparePage, { preview: true }) }
+        },
+        handle: observationBreadcrumbs(true),
+      },
     ],
   },
-]
+] : []
