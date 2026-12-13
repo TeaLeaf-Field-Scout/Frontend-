@@ -36,6 +36,21 @@ function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewW
     && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
 }
 
+export function scopedDivisionOperations({ estates, divisions, divisionQuarantines }: ReviewWorkspace) {
+  const scopedDivisions = divisions.filter(({ id, estateId }) =>
+    typeof id === 'string' && !!id.trim() && typeof estateId === 'string' && !!estateId.trim()
+    && isWorkspacePair(estates, divisions, estateId, id)
+    && divisions.filter((division) => division.id === id && division.estateId === estateId).length === 1,
+  )
+  const records = divisionQuarantines.filter((record) =>
+    typeof record?.id === 'string' && !!record.id.trim() && record.id === record.id.trim()
+    && typeof record.estate?.id === 'string' && typeof record.division?.id === 'string'
+    && divisionQuarantines.filter((candidate) => candidate?.id === record.id).length === 1
+    && isWorkspacePair(estates, scopedDivisions, record.estate.id, record.division.id),
+  )
+  return { divisions: scopedDivisions, records }
+}
+
 const recordedObservationOutcomes: Partial<Record<ReviewDecision['type'], ReviewDecision['outcome']>> = {
   verification: 'verified',
   flag: 'flagged',

@@ -2,7 +2,7 @@ import { Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
 import { dashboardPath, observationLinkPath } from '../../dev/reviewPreviewPaths'
 import { scopedObservationDecisions } from '../../domain/rules'
 import { OutcomeBadge, QueryBoundary } from '../components/badges'
-import { notRecorded, recordedDecisionDate } from '../components/format'
+import { notRecorded, validatedRecordedDate } from '../components/format'
 import { IdLink } from '../components/parts'
 import styles from '../components/review.module.css'
 import { useReviewWorkspace } from '../services/queries'
@@ -18,7 +18,7 @@ export function DecisionHistoryPage() {
         {(workspace) => {
           // Preserve the legacy recorded-day order and use the same ID tie-break for undated rows.
           const rows = scopedObservationDecisions(workspace)
-            .map((row) => ({ ...row, date: recordedDecisionDate(row.decision.decidedAt) }))
+            .map((row) => ({ ...row, date: validatedRecordedDate(row.decision.decidedAt) }))
             .sort((a, b) => (b.date?.day ?? '').localeCompare(a.date?.day ?? '') || b.decision.id.localeCompare(a.decision.id))
           return (
             <Card>

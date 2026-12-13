@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
-import { correctionQueuePath, correctionQueueSegment, dashboardPath, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
+import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
@@ -65,6 +65,12 @@ export const reviewPreviewNavigation: RoleNavigation = {
           icon: 'archive',
         },
         {
+          label: 'Division Operational Quarantine',
+          to: divisionQuarantinePath,
+          icon: 'flag',
+          end: true,
+        },
+        {
           label: 'Decision History',
           to: historyPath,
           icon: 'history',
@@ -85,6 +91,19 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
       return { Component: ReviewPreviewLayout }
     },
     children: [
+      {
+        path: divisionQuarantineSegment,
+        lazy: async () => {
+          const { DivisionOperationalQuarantinePage } = await import('@/features/review/presentation/pages/DivisionOperationalQuarantinePage')
+          return { Component: DivisionOperationalQuarantinePage }
+        },
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Division Operational Quarantine' },
+          ],
+        } satisfies RouteHandle,
+      },
       {
         path: historySegment,
         lazy: async () => {

@@ -11,11 +11,11 @@ export function formatQuarantineDate(value: string) {
 
 export const notRecorded = 'Not recorded'
 
-const decisionDatePattern = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2}))?$/
+const recordedDatePattern = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2}))?$/
 
-export function recordedDecisionDate(value: unknown) {
+export function validatedRecordedDate(value: unknown) {
   if (typeof value !== 'string') return undefined
-  const match = decisionDatePattern.exec(value)
+  const match = recordedDatePattern.exec(value)
   if (!match || match[0] !== value) return undefined
 
   // Validate the recorded calendar day before applying the timestamp's offset.
@@ -26,6 +26,32 @@ export function recordedDecisionDate(value: unknown) {
     || !Number.isFinite(instant(value).getTime())) return undefined
 
   return { day, label: formatDateTime(value) }
+}
+
+const operationalCalendar = new Intl.DateTimeFormat('en-US', {
+  timeZone: TZ, calendar: 'gregory', year: 'numeric', month: '2-digit', day: '2-digit', era: 'short',
+})
+
+export function recordedOperationalDate(value: string) {
+  const recorded = validatedRecordedDate(value)
+  if (!recorded) return undefined
+  if (!hasTime(value)) return { label: recorded.label, day: Number(recorded.day.replaceAll('-', '')), time: null, fraction: '' }
+
+  const date = instant(value)
+  const parts = operationalCalendar.formatToParts(date)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value
+  const year = part('era') === 'BC' ? 1 - Number(part('year')) : Number(part('year'))
+  const day = year * 10000 + Number(part('month')) * 100 + Number(part('day'))
+  const fraction = /\.(\d+)/.exec(value)?.[1].replace(/0+$/, '') ?? ''
+  return { label: recorded.label, day, time: date.getTime(), fraction }
+}
+
+export function compareOperationalDates(a: ReturnType<typeof recordedOperationalDate>, b: ReturnType<typeof recordedOperationalDate>) {
+  if (!a || !b) return Number(Boolean(b)) - Number(Boolean(a))
+  // On the same Colombo day, put known instants before date-only records, whose time is unknown.
+  if (a.time === null || b.time === null) return b.day - a.day || Number(b.time !== null) - Number(a.time !== null)
+  // Date stores milliseconds; retain the recorded fraction for greater precision within that millisecond.
+  return b.time - a.time || (b.fraction > a.fraction ? 1 : b.fraction < a.fraction ? -1 : 0)
 }
 
 export function recordedReferralDate(value: string | null, format = formatDateTime) {

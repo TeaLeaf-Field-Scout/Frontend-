@@ -14,6 +14,7 @@ const previewPaths = [
   '/dev/reviews/referrals/REF-006/diagnosis?sent=REF-042',
   '/dev/reviews/quarantine',
   '/dev/reviews/quarantine/QUA-002',
+  '/dev/reviews/division-quarantine',
   '/dev/reviews/history',
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
@@ -40,6 +41,8 @@ const previewMarkers = [
   'Recorded case links and diagnoses for referrals in your workspace.',
   'REF-042',
   'Ingestion Quarantine Queue',
+  'Recorded division status and quarantine records available in this fixture workspace.',
+  'No division quarantine records available',
   'This record could not be uniquely resolved in the preview workspace.',
   'Recorded intake and decision states for quarantined offline items.',
   'QDEVOBS-002',
@@ -51,7 +54,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir('dist', { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join('dist', relativePath), 'utf8')
   for (const marker of previewMarkers) {
@@ -77,7 +80,7 @@ try {
   await expect(page.getByRole('heading', { name: 'TeaLeaf Field Scout', exact: true })).toBeVisible()
   const navigation = page.getByRole('navigation', { name: 'Main' })
   await expect(navigation.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page')
-  const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Observation Review|Corrections|Expert Referrals|Quarantine|Decision History)$/ })
+  const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Observation Review|Corrections|Expert Referrals|Quarantine|Division Operational Quarantine|Decision History)$/ })
   await expect(reviewNavigation).toHaveCount(0)
 
   for (const path of previewPaths) {
