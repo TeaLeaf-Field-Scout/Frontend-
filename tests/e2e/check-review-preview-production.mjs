@@ -11,7 +11,9 @@ const previewPaths = [
   '/dev/reviews/corrections/COR-005?status=resubmitted',
   '/dev/reviews/corrections/COR-005/compare?status=resubmitted',
   '/dev/reviews/referrals?sent=REF-042',
+  '/dev/reviews/referrals/REF-006/diagnosis?sent=REF-042',
   '/dev/reviews/quarantine',
+  '/dev/reviews/quarantine/QUA-002',
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
   '/dev/reviews/observations/OBS-005/compare',
@@ -32,9 +34,12 @@ const previewMarkers = [
   'The recorded base and candidate references are missing or inconsistent.',
   'COR-041',
   'Expert Referral Status',
+  'Expert diagnosis details unavailable',
+  'View diagnosis details',
   'Recorded case links and diagnoses for referrals in your workspace.',
   'REF-042',
   'Ingestion Quarantine Queue',
+  'This record could not be uniquely resolved in the preview workspace.',
   'Recorded intake and decision states for quarantined offline items.',
   'QDEVOBS-002',
   'OBSR-005-2',
@@ -43,7 +48,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir('dist', { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|QuarantineQueuePage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join('dist', relativePath), 'utf8')
   for (const marker of previewMarkers) {

@@ -1,8 +1,10 @@
-import { Badge, Button, Card, DataTable, EmptyState, KpiCard, PageHeader, type KpiTone } from '@/shared/components'
-import { QUARANTINE_STATE_LABEL, type QuarantineItem, type QuarantineState } from '../../domain/models'
+import { Button, Card, DataTable, EmptyState, KpiCard, PageHeader, type KpiTone } from '@/shared/components'
+import { resolvePreviewQuarantineRecord, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { QUARANTINE_STATE_LABEL, type QuarantineState } from '../../domain/models'
 import { scopedIngestionQuarantine } from '../../domain/rules'
 import { QuarantineBadge, QueryBoundary } from '../components/badges'
-import { formatDateTime } from '../components/format'
+import { formatQuarantineDate } from '../components/format'
+import { IdLink } from '../components/parts'
 import styles from '../components/review.module.css'
 import { useReviewWorkspace } from '../services/queries'
 
@@ -12,13 +14,6 @@ const summaries: ReadonlyArray<{ state: QuarantineState; tone: KpiTone }> = [
   { state: 'ingest_retry_required', tone: 'purple' },
   { state: 'rejected', tone: 'success' },
 ]
-
-const notRecorded = 'Not recorded'
-
-function recordedDate(value: string) {
-  const instant = value.includes('T') ? value : `${value}T12:00:00+05:30`
-  return Number.isFinite(Date.parse(instant)) ? formatDateTime(value) : notRecorded
-}
 
 export function QuarantineQueuePage() {
   const query = useReviewWorkspace()
@@ -39,34 +34,21 @@ export function QuarantineQueuePage() {
                 ))}
               </div>
               <Card>
-                <DataTable<QuarantineItem>
+                <DataTable
                   caption="Quarantined offline items"
-                  rows={records}
-                  rowKey={(row) => row.id}
+                  rows={records.map((record, index) => ({ record, index }))}
+                  rowKey={({ index }) => String(index)}
                   empty={<EmptyState title="No quarantined items in your scope" icon="archive" />}
                   columns={[
-                    { id: 'record', header: 'Record', cell: (row) => row.id },
-                    { id: 'device', header: 'Device observation', cell: (row) => row.deviceObservationId || notRecorded },
-                    { id: 'estate', header: 'Estate', cell: (row) => row.estate.name || row.estate.id },
-                    { id: 'division', header: 'Division', cell: (row) => row.division.name || row.division.id },
-                    { id: 'captured', header: 'Captured', cell: (row) => recordedDate(row.capturedAt) },
-                    { id: 'quarantined', header: 'Quarantined', cell: (row) => recordedDate(row.quarantinedAt) },
-                    { id: 'reason', header: 'Quarantine reason', cell: (row) => row.reason || notRecorded },
                     {
-                      id: 'state', header: 'State', cell: (row) => Object.hasOwn(QUARANTINE_STATE_LABEL, row.state)
-                        ? <QuarantineBadge state={row.state} />
-                        : <Badge tone="neutral">Unknown state</Badge>,
+                      id: 'record', header: 'Record', width: '18%',
+                      cell: ({ record: { id } }) => resolvePreviewQuarantineRecord(records, id)
+                        ? <IdLink to={reviewPreviewPaths.quarantineRecord(id)}>{id}</IdLink>
+                        : typeof id === 'string' && id.trim() ? id : 'Not recorded',
                     },
-                    { id: 'receipt', header: 'Ingest receipt', cell: (row) => row.ingestReceipt || notRecorded },
-                    {
-                      id: 'decision', header: 'Recorded decision', cell: ({ decision }) => decision ? (
-                        <div>
-                          <strong>{decision.outcome === 'release' ? 'Release' : 'Unknown outcome'}</strong> · {decision.id || notRecorded}
-                          <div>{decision.by.fullName || notRecorded} · {recordedDate(decision.at)}</div>
-                          <div>{decision.reason || notRecorded}</div>
-                        </div>
-                      ) : notRecorded,
-                    },
+                    { id: 'division', header: 'Division', width: '27%', cell: ({ record }) => record.division.name || record.division.id },
+                    { id: 'quarantined', header: 'Quarantined', width: '24%', cell: ({ record }) => formatQuarantineDate(record.quarantinedAt) },
+                    { id: 'state', header: 'State', cell: ({ record }) => <QuarantineBadge state={record.state} /> },
                   ]}
                 />
               </Card>

@@ -13,4 +13,10 @@ describe('Review preview paths', () => {
     expect(reviewPreviewPaths.observation('OBS-005', search)).toBe('/dev/reviews/observations/OBS-005?status=resubmitted')
     expect(reviewPreviewPaths.compare('OBS-005', search)).toBe('/dev/reviews/observations/OBS-005/compare?status=resubmitted')
   })
+
+  it('encodes a diagnosis path and retains only a valid sent referral selection', () => {
+    expect(reviewPreviewPaths.expertDiagnosis('REF #06', '?sent=REF-042&other=value'))
+      .toBe('/dev/reviews/referrals/REF%20%2306/diagnosis?sent=REF-042')
+    expect(reviewPreviewPaths.referrals('?sent=%20REF-042%20')).toBe('/dev/reviews/referrals')
+  })
 })

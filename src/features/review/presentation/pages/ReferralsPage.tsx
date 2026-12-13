@@ -1,23 +1,18 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Badge, Card, DataTable, EmptyState, PageHeader, Timeline, type TimelineItem } from '@/shared/components'
-import { reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
-import type { Referral, ReviewObservation } from '../../domain/models'
+import { useLocation } from 'react-router'
+import { ButtonLink, Card, DataTable, EmptyState, PageHeader, Timeline, type TimelineItem } from '@/shared/components'
+import { resolvePreviewReferral, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import type { Referral } from '../../domain/models'
 import { scopedReferrals } from '../../domain/rules'
-import { CaseStatusBadge, LinkStatusBadge, QueryBoundary } from '../components/badges'
-import { formatDate, formatDateTime } from '../components/format'
-import { Fields, IdLink, Person } from '../components/parts'
+import { CaseStatusBadge, QueryBoundary } from '../components/badges'
+import { formatDate, linkedCaseId, notRecorded, recordedReferralDate } from '../components/format'
+import { Fields, Person } from '../components/parts'
+import { ReferralLinkStatus, ReferralObservationLink } from '../components/referralPresentation'
 import styles from '../components/review.module.css'
 import { useReviewWorkspace } from '../services/queries'
 
-const notRecorded = 'Not recorded'
-
-function recordedDate(value: string | null, format = formatDateTime) {
-  return value && Number.isFinite(Date.parse(value)) ? format(value) : notRecorded
-}
-
-function linkedCaseId(referral: Referral) {
-  return referral.linkStatus === 'linked' ? referral.caseId?.trim() || null : null
+function recordedReferralId(id: unknown) {
+  return typeof id === 'string' && id.trim() ? id : ''
 }
 
 function diagnosisLabel(referral: Referral) {
@@ -27,18 +22,10 @@ function diagnosisLabel(referral: Referral) {
       : 'Diagnosis record unavailable')
 }
 
-function observationLink(observations: ReviewObservation[], reference: ReviewObservation) {
-  const matches = observations.filter(({ id }) => id === reference.id)
-  return matches.length === 1 && matches[0].estate.id === reference.estate.id
-    && matches[0].division.id === reference.division.id
-    ? <IdLink to={reviewPreviewPaths.observation(reference.id)}>{reference.id}</IdLink>
-    : <>{reference.id} · unavailable</>
-}
-
 export function ReferralsPage() {
   const query = useReviewWorkspace()
-  const [params] = useSearchParams()
-  const [selectedId, setSelectedId] = useState(() => params.get('sent'))
+  const { search } = useLocation()
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(search).get('sent'))
 
   return (
     <div className={styles.page}>
@@ -46,48 +33,52 @@ export function ReferralsPage() {
       <QueryBoundary query={query} label="expert referrals">
         {(workspace) => {
           const referrals = scopedReferrals(workspace).sort((a, b) =>
-            b.referredAt.slice(0, 10).localeCompare(a.referredAt.slice(0, 10)) || a.id.localeCompare(b.id),
+            b.referredAt.slice(0, 10).localeCompare(a.referredAt.slice(0, 10))
+              || recordedReferralId(a.id).localeCompare(recordedReferralId(b.id)),
           )
-          const selected = referrals.find(({ id }) => id === selectedId) ?? referrals[0]
+          const rows = referrals.map((referral, index) => ({
+            referral,
+            index,
+            selectable: resolvePreviewReferral(referrals, referral.id) === referral,
+          }))
+          const selected = resolvePreviewReferral(referrals, selectedId) ?? rows.find((row) => row.selectable)?.referral
 
           return (
             <>
               <Card>
-                <DataTable<Referral>
+                <DataTable
                   caption="Expert referrals"
-                  rows={referrals}
-                  rowKey={(row) => row.id}
-                  onRowActivate={(row) => setSelectedId(row.id)}
-                  rowLabel={(row) => `Show progress for ${row.id}`}
+                  rows={rows}
+                  rowKey={({ index }) => String(index)}
+                  onRowActivate={({ referral, selectable }) => { if (selectable) setSelectedId(referral.id) }}
+                  rowLabel={({ referral, selectable }) => selectable ? `Show progress for ${referral.id}` : 'Referral progress unavailable'}
                   empty={<EmptyState title="No referrals in your scope" icon="send" />}
                   columns={[
                     {
-                      id: 'referral', header: 'Referral', cell: (row) => (
-                        <button type="button" className={styles.linkButton} aria-pressed={row.id === selected?.id} onClick={() => setSelectedId(row.id)}>
-                          {row.id}
+                      id: 'referral', header: 'Referral', cell: ({ referral, selectable }) => selectable ? (
+                        <button type="button" className={styles.linkButton} aria-pressed={referral.id === selected?.id} onClick={() => setSelectedId(referral.id)}>
+                          {referral.id}
                         </button>
-                      ),
+                      ) : recordedReferralId(referral.id) || notRecorded,
                     },
-                    { id: 'observation', header: 'Observation', cell: (row) => observationLink(workspace.observations, row.observation) },
-                    { id: 'case', header: 'Case', cell: (row) => linkedCaseId(row) ?? notRecorded },
-                    { id: 'expert', header: 'Expert', cell: (row) => row.expert.fullName.trim() ? <Person name={row.expert.fullName} /> : notRecorded },
-                    { id: 'referred', header: 'Referred', cell: (row) => recordedDate(row.referredAt, formatDate) },
+                    { id: 'observation', header: 'Observation', cell: ({ referral }) => <ReferralObservationLink observations={workspace.observations} reference={referral.observation} /> },
+                    { id: 'case', header: 'Case', cell: ({ referral }) => linkedCaseId(referral) ?? notRecorded },
+                    { id: 'expert', header: 'Expert', cell: ({ referral }) => referral.expert.fullName.trim() ? <Person name={referral.expert.fullName} /> : notRecorded },
+                    { id: 'referred', header: 'Referred', cell: ({ referral }) => recordedReferralDate(referral.referredAt, formatDate) },
                     {
-                      id: 'link', header: 'Link status', cell: (row) => row.linkStatus === 'pending_case_link' || linkedCaseId(row)
-                        ? <LinkStatusBadge status={row.linkStatus} />
-                        : <Badge tone="neutral">Case link unavailable</Badge>,
+                      id: 'link', header: 'Link status', cell: ({ referral }) => <ReferralLinkStatus referral={referral} />,
                     },
                     {
-                      id: 'caseStatus', header: 'Case status', cell: (row) => linkedCaseId(row) && row.caseStatus
-                        ? <CaseStatusBadge status={row.caseStatus} />
+                      id: 'caseStatus', header: 'Case status', cell: ({ referral }) => linkedCaseId(referral) && referral.caseStatus
+                        ? <CaseStatusBadge status={referral.caseStatus} />
                         : notRecorded,
                     },
-                    { id: 'suspected', header: 'Suspected', cell: (row) => row.observation.suspectedDisease.name || notRecorded },
-                    { id: 'confirmed', header: 'Confirmed', cell: (row) => diagnosisLabel(row) },
+                    { id: 'suspected', header: 'Suspected', cell: ({ referral }) => referral.observation.suspectedDisease.name || notRecorded },
+                    { id: 'confirmed', header: 'Confirmed', cell: ({ referral }) => diagnosisLabel(referral) },
                   ]}
                 />
               </Card>
-              {selected && <ReferralProgress referral={selected} />}
+              {selected && <ReferralProgress referral={selected} detailsPath={reviewPreviewPaths.expertDiagnosis(selected.id, search)} />}
             </>
           )
         }}
@@ -96,19 +87,19 @@ export function ReferralsPage() {
   )
 }
 
-function ReferralProgress({ referral }: { referral: Referral }) {
+function ReferralProgress({ referral, detailsPath }: { referral: Referral; detailsPath: string }) {
   const { id, observation, diagnosis } = referral
   const caseId = linkedCaseId(referral)
   const items: TimelineItem[] = [
     {
       id: 'referred', title: 'Referred by supervisor',
-      detail: `${recordedDate(referral.referredAt)} · ${referral.referredBy.fullName || notRecorded}`, state: 'done',
+      detail: `${recordedReferralDate(referral.referredAt)} · ${referral.referredBy.fullName || notRecorded}`, state: 'done',
     },
     caseId
-      ? { id: 'case', title: `Linked case: ${caseId}`, detail: `Case created: ${recordedDate(referral.caseCreatedAt)}`, state: 'done' }
+      ? { id: 'case', title: `Linked case: ${caseId}`, detail: `Case created: ${recordedReferralDate(referral.caseCreatedAt)}`, state: 'done' }
       : { id: 'case', title: referral.linkStatus === 'pending_case_link' ? 'Waiting for case link' : 'Case link unavailable', state: 'open' },
     diagnosis
-      ? { id: 'diagnosis', title: `Recorded diagnosis: ${diagnosis.id}`, detail: recordedDate(diagnosis.at), state: 'done' }
+      ? { id: 'diagnosis', title: `Recorded diagnosis: ${diagnosis.id}`, detail: recordedReferralDate(diagnosis.at), state: 'done' }
       : { id: 'diagnosis', title: diagnosisLabel(referral), state: 'open' },
   ]
 
@@ -117,7 +108,8 @@ function ReferralProgress({ referral }: { referral: Referral }) {
       <Card title={`${id} progress`}>
         <Timeline label={`${id} progress`} items={items} />
       </Card>
-      <Card title="Suspected vs confirmed">
+      <Card title="Suspected vs confirmed"
+        action={<ButtonLink to={detailsPath} variant="secondary">View diagnosis details</ButtonLink>}>
         <Fields items={[
           { label: 'Suspected (field)', value: observation.suspectedDisease.name || notRecorded },
           { label: 'Confirmed (expert)', value: diagnosisLabel(referral) },

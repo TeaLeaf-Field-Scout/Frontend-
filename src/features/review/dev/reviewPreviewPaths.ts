@@ -1,4 +1,6 @@
+import { matchRoutes } from 'react-router'
 import { CORRECTION_STATUSES } from '../domain/models'
+import type { QuarantineItem, Referral } from '../domain/models'
 
 export const queuePath = '/dev/reviews'
 export const dashboardPath = `${queuePath}/dashboard`
@@ -10,6 +12,7 @@ export const quarantineSegment = 'quarantine'
 export const quarantinePath = `${queuePath}/${quarantineSegment}`
 export const observationSegment = 'observations'
 export const observationPath = `${queuePath}/${observationSegment}`
+const observationLinkRoutes = [{ path: `${observationPath}/:observationId` }]
 
 function queueStatus(search: string): string {
   const status = new URLSearchParams(search).get('status')
@@ -20,17 +23,50 @@ function observation(id: string, search = ''): string {
   return `${observationPath}/${encodeURIComponent(id)}${queueStatus(search)}`
 }
 
+export function observationLinkPath(id: string) {
+  // Browsers normalize dot segments, and encodeURIComponent rejects lone surrogates.
+  if (id === '.' || id === '..' || /\p{Surrogate}/u.test(id)) return undefined
+  const path = observation(id)
+  // Only link when the router returns the exact recorded ID, including any literal percent signs.
+  return matchRoutes(observationLinkRoutes, path)?.[0].params.observationId === id ? path : undefined
+}
+
 function correction(id: string): string {
   return `${correctionQueuePath}/${encodeURIComponent(id)}`
 }
 
 export const reviewPreviewPaths = {
+  referrals: (search = '') => `${referralsPath}${referralSearch(search)}`,
+  expertDiagnosis: (id: string, search = '') => `${referralsPath}/${encodeURIComponent(id)}/diagnosis${referralSearch(search)}`,
+  quarantineRecord: (id: string) => `${quarantinePath}/${encodeURIComponent(id)}`,
   queue: (search = '') => `${queuePath}${queueStatus(search)}`,
   observation,
   compare: (id: string, search = '') => `${observation(id)}/compare${queueStatus(search)}`,
   correctionQueue: (search = '') => `${correctionQueuePath}${correctionStatus(search)}`,
   correction: (id: string, search = '') => `${correction(id)}${correctionStatus(search)}`,
   correctionCompare: (id: string, search = '') => `${correction(id)}/compare${correctionStatus(search)}`,
+}
+
+export function resolvePreviewQuarantineRecord(records: readonly QuarantineItem[], id: unknown) {
+  if (!isPreviewRecordId(id)) return undefined
+  const matches = records.filter((record) => record.id === id)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function resolvePreviewReferral(referrals: readonly Referral[], id: unknown) {
+  if (!isPreviewRecordId(id)) return undefined
+  const matches = referrals.filter((referral) => referral.id === id)
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function isPreviewRecordId(id: unknown): id is string {
+  // A record link must round-trip as a single, unambiguous route segment.
+  return typeof id === 'string' && !!id && id === id.trim() && id !== '.' && id !== '..' && !/[/\\%\p{Surrogate}]/u.test(id)
+}
+
+function referralSearch(search: string): string {
+  const sent = new URLSearchParams(search).get('sent')
+  return isPreviewRecordId(sent) ? `?${new URLSearchParams({ sent })}` : ''
 }
 
 function correctionStatus(search: string): string {

@@ -58,13 +58,11 @@ export const reviewPreviewNavigation: RoleNavigation = {
           label: 'Expert Referrals',
           to: referralsPath,
           icon: 'send',
-          end: true,
         },
         {
           label: 'Quarantine',
           to: quarantinePath,
           icon: 'archive',
-          end: true,
         },
       ],
     },
@@ -95,6 +93,20 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         } satisfies RouteHandle,
       },
       {
+        path: `${quarantineSegment}/:quarantineId`,
+        lazy: async () => {
+          const { QuarantineRecordPage } = await import('@/features/review/presentation/pages/QuarantineRecordPage')
+          return { Component: QuarantineRecordPage }
+        },
+        handle: {
+          breadcrumbs: ({ quarantineId }) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Quarantine Queue', to: quarantinePath },
+            { label: quarantineId ?? 'Quarantine Record' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
         path: referralsSegment,
         lazy: async () => {
           const { ReferralsPage } = await import('@/features/review/presentation/pages/ReferralsPage')
@@ -104,6 +116,20 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
           breadcrumbs: [
             { label: 'Review', to: dashboardPath },
             { label: 'Expert Referrals' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: `${referralsSegment}/:referralId/diagnosis`,
+        lazy: async () => {
+          const { ExpertDiagnosisPage } = await import('@/features/review/presentation/pages/ExpertDiagnosisPage')
+          return { Component: ExpertDiagnosisPage }
+        },
+        handle: {
+          breadcrumbs: (_params, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Expert Referrals', to: reviewPreviewPaths.referrals(search) },
+            { label: 'Expert Diagnosis' },
           ],
         } satisfies RouteHandle,
       },

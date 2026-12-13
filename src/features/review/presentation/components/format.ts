@@ -1,8 +1,23 @@
 import { isAppError } from '@/shared/api'
+import type { Referral } from '../../domain/models'
 
 const TZ = 'Asia/Colombo'
 const hasTime = (iso: string) => iso.includes('T')
 const instant = (iso: string) => new Date(hasTime(iso) ? iso : `${iso}T12:00:00+05:30`)
+
+export function formatQuarantineDate(value: string) {
+  return Number.isFinite(instant(value).getTime()) ? formatDateTime(value) : 'Not recorded'
+}
+
+export const notRecorded = 'Not recorded'
+
+export function recordedReferralDate(value: string | null, format = formatDateTime) {
+  return typeof value === 'string' && Number.isFinite(instant(value).getTime()) ? format(value) : notRecorded
+}
+
+export function linkedCaseId(referral: Referral) {
+  return referral.linkStatus === 'linked' && typeof referral.caseId === 'string' ? referral.caseId.trim() || null : null
+}
 
 /** "15 Oct 2026". Date-only fixture values never gain an invented time. */
 export function formatDate(iso: string): string {

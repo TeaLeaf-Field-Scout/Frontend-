@@ -82,6 +82,7 @@ const QUARANTINE_TONE: Record<QuarantineState, BadgeTone> = {
 }
 
 export function QuarantineBadge({ state }: { state: QuarantineState }) {
+  if (!Object.hasOwn(QUARANTINE_STATE_LABEL, state)) return <Badge tone="neutral">Unknown state</Badge>
   return <Badge tone={QUARANTINE_TONE[state]}>{QUARANTINE_STATE_LABEL[state]}</Badge>
 }
 
