@@ -61,14 +61,10 @@ export const reviewPreviewNavigation: RoleNavigation = {
         },
         {
           label: 'Quarantine',
-          to: quarantinePath,
-          icon: 'archive',
-        },
-        {
-          label: 'Division Operational Quarantine',
           to: divisionQuarantinePath,
-          icon: 'flag',
+          icon: 'archive',
           end: true,
+          activePaths: [quarantinePath],
         },
         {
           label: 'Decision History',
@@ -126,7 +122,7 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         handle: {
           breadcrumbs: [
             { label: 'Review', to: dashboardPath },
-            { label: 'Quarantine Queue' },
+            { label: 'Ingestion Quarantine Queue' },
           ],
         } satisfies RouteHandle,
       },
@@ -139,7 +135,7 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         handle: {
           breadcrumbs: ({ quarantineId }) => [
             { label: 'Review', to: dashboardPath },
-            { label: 'Quarantine Queue', to: quarantinePath },
+            { label: 'Ingestion Quarantine Queue', to: quarantinePath },
             { label: quarantineId ?? 'Quarantine Record' },
           ],
         } satisfies RouteHandle,

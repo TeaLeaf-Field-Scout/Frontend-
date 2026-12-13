@@ -25,7 +25,7 @@ const populated = {
 }
 
 for (const width of [1440, 390]) {
-  test(`reads the separate operational quarantine overview at ${width}px`, async ({ page }) => {
+  test(`opens the operational overview as the primary Quarantine page at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const requests: string[] = []
     page.on('request', (request) => {
@@ -54,7 +54,10 @@ for (const width of [1440, 390]) {
     await expect(breadcrumbs.getByText('Division Operational Quarantine')).toHaveAttribute('aria-current', 'page')
     if (width === 390) await page.getByRole('button', { name: 'Open navigation' }).click()
     const sidebar = width === 390 ? page.getByRole('dialog', { name: 'Navigation' }) : page.getByRole('navigation', { name: 'Main', exact: true })
-    await expect(sidebar.getByRole('link', { name: 'Division Operational Quarantine' })).toHaveAttribute('aria-current', 'page')
+    const quarantine = sidebar.getByRole('link', { name: 'Quarantine', exact: true })
+    await expect(sidebar.getByRole('link', { name: /quarantine/i })).toHaveCount(1)
+    await expect(quarantine).toHaveAttribute('href', operational)
+    await expect(quarantine).toHaveAttribute('aria-current', 'page')
     if (width === 390) {
       await page.keyboard.press('Escape')
       await expect(sidebar).toBeHidden()
@@ -63,6 +66,8 @@ for (const width of [1440, 390]) {
     const status = main.getByRole('table', { name: 'Division operational status' })
     await expect(status.getByText('Normal Operations', { exact: true })).toHaveCount(3)
     await expect(main.getByText('No division quarantine records available')).toBeVisible()
+    await expect(main.getByRole('table', { name: 'Quarantined offline items' })).toHaveCount(0)
+    await expect(main.getByRole('region', { name: 'Released pending ingest' })).toHaveCount(0)
     await expect(main.getByText(/QUA-002|Released pending ingest/)).toHaveCount(0)
     const refresh = main.getByRole('button', { name: 'Refresh', exact: true })
     await expect(main.getByRole('button')).toHaveCount(1)
@@ -82,14 +87,12 @@ for (const width of [1440, 390]) {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(appURL(dashboard))
     if (width === 390) await page.getByRole('button', { name: 'Open navigation' }).click()
-    await sidebar.getByRole('link', { name: 'Division Operational Quarantine' }).click()
+    await quarantine.click()
+    await expect(page).toHaveURL(appURL(operational))
     await expect(heading).toBeVisible()
-
-    if (width === 390) await page.getByRole('button', { name: 'Open navigation' }).click()
-    await sidebar.getByRole('link', { name: 'Quarantine', exact: true }).click()
-    await expect(page).toHaveURL(appURL('/dev/reviews/quarantine'))
-    await expect(main.getByRole('heading', { name: 'Ingestion Quarantine Queue' })).toBeVisible()
-    await expect(main.getByRole('link', { name: 'QUA-002' })).toBeVisible()
+    await expect(main.getByText('Development Preview — Fixture Data', { exact: true })).toBeVisible()
+    if (width === 390) await expect(sidebar).toBeHidden()
+    await expect(main.getByRole('heading', { name: 'Ingestion Quarantine Queue' })).toHaveCount(0)
     expect(await storage()).toEqual(before)
     expect(requests).toEqual([])
   })

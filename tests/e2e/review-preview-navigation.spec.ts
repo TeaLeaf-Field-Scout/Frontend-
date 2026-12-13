@@ -95,7 +95,7 @@ test('loads Details directly and after refresh, then uses the Compare and Queue 
   await expect(breadcrumb.getByText('OBS-005')).toHaveAttribute('aria-current', 'page')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
   await expect(sidebar.getByRole('link')).toHaveText([
-    'Dashboard', 'Observation Review', 'Corrections', 'Expert Referrals', 'Quarantine', 'Division Operational Quarantine', 'Decision History',
+    'Dashboard', 'Observation Review', 'Corrections', 'Expert Referrals', 'Quarantine', 'Decision History',
   ])
   const queueLink = sidebar.getByRole('link', { name: 'Observation Review' })
   await expect(queueLink).toHaveClass(/active/)

@@ -5,22 +5,23 @@ const appURL = registerTestServer(test)
 const dashboard = '/dev/reviews/dashboard'
 const queue = '/dev/reviews/quarantine'
 
-test('opens the ingestion queue from Dashboard attention and sidebar, with matching count and breadcrumbs', async ({ page }) => {
+test('opens the ingestion queue from Dashboard attention, with matching count and breadcrumbs', async ({ page }) => {
   await page.goto(appURL(dashboard))
   const attention = page.getByRole('link', { name: /QUA-002 released, pending ingest/ })
   await expect(attention).toHaveCount(1)
+  await expect(attention).toHaveAttribute('href', queue)
   await attention.click()
   await expect(page).toHaveURL(appURL(queue))
   const sidebar = page.getByRole('navigation', { name: 'Main', exact: true })
   const link = sidebar.getByRole('link', { name: 'Quarantine', exact: true })
-  await expect(link).toHaveAttribute('aria-current', 'page')
+  await expect(link).toHaveClass(/active/)
+  await expect(link).not.toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Ingestion Quarantine Queue' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Released pending ingest' }).getByText('1', { exact: true })).toBeVisible()
   const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
-  await expect(breadcrumbs.getByText('Quarantine Queue')).toHaveAttribute('aria-current', 'page')
+  await expect(breadcrumbs.getByText('Ingestion Quarantine Queue')).toHaveAttribute('aria-current', 'page')
   await breadcrumbs.getByRole('link', { name: 'Review' }).click()
   await expect(page).toHaveURL(appURL(dashboard))
-  await link.click()
-  await expect(page.getByRole('heading', { name: 'Ingestion Quarantine Queue' })).toBeVisible()
 })
 
 for (const width of [1440, 390]) {
@@ -71,24 +72,25 @@ for (const width of [1440, 390]) {
   })
 }
 
-test('opens a fresh record URL with the Quarantine sidebar active and returns through the breadcrumb', async ({ page }) => {
+test('opens a fresh ingestion record URL and returns to the ingestion queue through the breadcrumb', async ({ page }) => {
   const recordUrl = appURL(`${queue}/QUA-002`)
   await page.goto(recordUrl)
   const heading = page.getByRole('heading', { name: 'Quarantine Record QUA-002' })
   await expect(heading).toBeVisible()
   const sidebar = page.getByRole('navigation', { name: 'Main', exact: true })
   const active = sidebar.getByRole('link', { name: 'Quarantine', exact: true })
-  await expect(active).toHaveAttribute('aria-current', 'page')
+  await expect(active).toHaveClass(/active/)
+  await expect(active).not.toHaveAttribute('aria-current', 'page')
   const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
-  const queueCrumb = breadcrumbs.getByRole('link', { name: 'Quarantine Queue', exact: true })
-  await expect(breadcrumbs.getByRole('listitem')).toHaveText(['Review', 'Quarantine Queue', 'QUA-002'])
+  const queueCrumb = breadcrumbs.getByRole('link', { name: 'Ingestion Quarantine Queue', exact: true })
+  await expect(breadcrumbs.getByRole('listitem')).toHaveText(['Review', 'Ingestion Quarantine Queue', 'QUA-002'])
   await expect(breadcrumbs.getByRole('link', { name: 'Review', exact: true })).toHaveAttribute('href', dashboard)
   await expect(queueCrumb).toHaveAttribute('href', queue)
   await expect(breadcrumbs.getByText('QUA-002', { exact: true })).toHaveAttribute('aria-current', 'page')
   await page.reload()
   await expect(page).toHaveURL(recordUrl)
   await expect(heading).toBeVisible()
-  await expect(active).toHaveAttribute('aria-current', 'page')
+  await expect(active).toHaveClass(/active/)
   await queueCrumb.click()
   await expect(page).toHaveURL(appURL(queue))
   await expect(page.getByRole('table', { name: 'Quarantined offline items' })).toBeVisible()
