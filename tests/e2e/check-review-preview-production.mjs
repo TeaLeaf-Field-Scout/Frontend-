@@ -19,8 +19,10 @@ const previewPaths = [
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
   '/dev/reviews/observations/OBS-005/compare',
+  '/dev/reviews/observations/OBS-005/evidence?revision=OBSR-005-2',
 ]
 const previewMarkers = [
+  'Evidence viewer unavailable in this preview',
   '/dev/reviews',
   'Development Preview',
   'Compare submitted snapshots',
@@ -54,7 +56,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir('dist', { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join('dist', relativePath), 'utf8')
   for (const marker of previewMarkers) {

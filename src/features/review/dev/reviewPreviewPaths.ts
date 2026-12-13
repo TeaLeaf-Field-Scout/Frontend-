@@ -17,6 +17,7 @@ export const historyPath = `${queuePath}/${historySegment}`
 export const observationSegment = 'observations'
 export const observationPath = `${queuePath}/${observationSegment}`
 const observationLinkRoutes = [{ path: `${observationPath}/:observationId` }]
+const observationEvidenceRoutes = [{ path: `${observationPath}/:observationId/evidence` }]
 
 function queueStatus(search: string): string {
   const status = new URLSearchParams(search).get('status')
@@ -33,6 +34,18 @@ export function observationLinkPath(id: string) {
   const path = observation(id)
   // Only link when the router returns the exact recorded ID, including any literal percent signs.
   return matchRoutes(observationLinkRoutes, path)?.[0].params.observationId === id ? path : undefined
+}
+
+export function observationEvidencePath(observationId: string, revisionId: string, search = '') {
+  if (!observationId.trim() || observationId !== observationId.trim() || !revisionId.trim()
+    || revisionId !== revisionId.trim() || /\p{Surrogate}/u.test(revisionId)) return undefined
+  const observation = observationLinkPath(observationId)
+  if (!observation) return undefined
+  const path = `${observation}/evidence`
+  if (matchRoutes(observationEvidenceRoutes, path)?.[0].params.observationId !== observationId) return undefined
+  const params = new URLSearchParams(queueStatus(search))
+  params.set('revision', revisionId)
+  return `${path}?${params}`
 }
 
 function correction(id: string): string {

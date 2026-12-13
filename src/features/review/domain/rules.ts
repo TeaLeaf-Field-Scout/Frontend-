@@ -36,6 +36,14 @@ function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewW
     && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
 }
 
+export function scopedWorkspaceObservation({ observations, estates, divisions }: ReviewWorkspace, observationId: string) {
+  const matches = observations.filter((observation) => observation?.id === observationId)
+  const [observation] = matches
+  if (matches.length !== 1 || !observation.estate?.id || !observation.division?.id
+    || !isWorkspacePair(estates, divisions, observation.estate.id, observation.division.id)) return undefined
+  return observation
+}
+
 export function scopedDivisionOperations({ estates, divisions, divisionQuarantines }: ReviewWorkspace) {
   const scopedDivisions = divisions.filter(({ id, estateId }) =>
     typeof id === 'string' && !!id.trim() && typeof estateId === 'string' && !!estateId.trim()

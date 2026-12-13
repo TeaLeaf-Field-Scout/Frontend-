@@ -261,6 +261,20 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         },
         handle: observationBreadcrumbs(true),
       },
+      {
+        path: `${observationRoute}/evidence`,
+        lazy: async () => {
+          const { ObservationEvidencePage } = await import('@/features/review/presentation/pages/ObservationEvidencePage')
+          return { Component: ObservationEvidencePage }
+        },
+        handle: {
+          breadcrumbs: (_params, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Observation Review', to: reviewPreviewPaths.queue(search) },
+            { label: 'Evidence Viewer' },
+          ],
+        } satisfies RouteHandle,
+      },
     ],
   },
 ] : []

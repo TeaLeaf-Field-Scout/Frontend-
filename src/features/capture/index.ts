@@ -1,4 +1,5 @@
 export type { ObservationRevision } from './domain/revision'
 export { orderSubmissions, submissionTime } from './domain/revision'
 export { EvidenceImage } from './presentation/EvidenceImage'
+export { EvidenceViewer } from './presentation/EvidenceViewer'
 export { RevisionComparison } from './presentation/RevisionComparison'

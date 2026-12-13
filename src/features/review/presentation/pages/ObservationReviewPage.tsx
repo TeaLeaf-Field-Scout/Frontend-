@@ -1,7 +1,10 @@
+import type { ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { EvidenceImage } from '@/features/capture'
 import { Badge, Banner, ButtonLink, Card, DataTable, PageHeader, Timeline, usePageBreadcrumbs } from '@/shared/components'
-import { reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { observationEvidencePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { matchesEvidenceObservation } from '../../domain/observationEvidence'
+import { scopedWorkspaceObservation } from '../../domain/rules'
 import {
   WORKFLOW_TARGET_LABEL,
   type ObservationReview,
@@ -12,6 +15,7 @@ import { formatDateTime } from '../components/format'
 import { ObservationReadBoundary } from '../components/ObservationReadBoundary'
 import { Fields } from '../components/parts'
 import styles from '../components/review.module.css'
+import { useReviewWorkspace } from '../services/queries'
 
 export function ObservationReviewPage({ preview = false }: { preview?: boolean } = {}) {
   const { observationId } = useParams()
@@ -58,6 +62,9 @@ function ReviewView({ review, previewSearch }: { review: ObservationReview; prev
             evidence={review.evidence}
             showRevisionBadges={o.reviewStatus === 'resubmitted' && review.revisions.length > 1}
             pending={latest ? isPendingCandidate(review, latest) : false}
+            viewer={previewSearch !== undefined && latest && (
+              <EvidenceViewerLink observation={o} revisionId={latest.id} search={previewSearch} />
+            )}
           />
           <ExpertReviewCard review={review} />
         </div>
@@ -107,11 +114,22 @@ function isPendingCandidate(review: ObservationReview, revision: ReviewRevision)
     && (request.status === 'resubmitted' || request.status === 'approved'))
 }
 
-function EvidenceCard({ revision, evidence, showRevisionBadges, pending }: {
+function EvidenceViewerLink({ observation, revisionId, search }: {
+  observation: ObservationReview['observation']; revisionId: string; search: string
+}) {
+  const workspace = useReviewWorkspace()
+  const recorded = workspace.isSuccess ? scopedWorkspaceObservation(workspace.data, observation.id) : undefined
+  const path = recorded && matchesEvidenceObservation(recorded, observation)
+    ? observationEvidencePath(observation.id, revisionId, search) : undefined
+  return path ? <div><ButtonLink variant="secondary" icon="image" to={path}>Open evidence viewer</ButtonLink></div> : null
+}
+
+function EvidenceCard({ revision, evidence, showRevisionBadges, pending, viewer }: {
   revision?: ReviewRevision
   evidence: ObservationReview['evidence']
   showRevisionBadges: boolean
   pending: boolean
+  viewer?: ReactNode
 }) {
   const photo = revision?.photo
   const assetSource = evidence?.imageId === photo?.imageId ? evidence?.imageSource : undefined
@@ -136,6 +154,7 @@ function EvidenceCard({ revision, evidence, showRevisionBadges, pending }: {
             )}
             <EvidenceImage evidence={photo && { ...photo, imageSource: assetSource }} />
             {photo && <p className={styles.caption}>Evidence ID {photo.imageId}</p>}
+            {viewer}
           </div>
         ) : <p role="status" className={styles.muted}>Latest submitted revision unavailable.</p>}
         <Fields items={[
