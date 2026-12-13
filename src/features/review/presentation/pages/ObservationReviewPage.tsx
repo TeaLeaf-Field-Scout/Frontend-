@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { EvidenceImage } from '@/features/capture'
 import { Badge, Banner, ButtonLink, Card, DataTable, PageHeader, Timeline, usePageBreadcrumbs } from '@/shared/components'
+import { queueReturnState, readQueueNavigationState } from '../../dev/observationQueueNavigation'
 import { observationEvidencePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { matchesEvidenceObservation } from '../../domain/observationEvidence'
 import { scopedWorkspaceObservation } from '../../domain/rules'
@@ -29,6 +30,8 @@ export function ObservationReviewPage({ preview = false }: { preview?: boolean }
 }
 
 function ReviewView({ review, previewSearch }: { review: ObservationReview; previewSearch?: string }) {
+  const { state } = useLocation()
+  const queueState = readQueueNavigationState(state)
   const { observation: o } = review
   const events = review.history.filter((step) => step.state === 'done' && step.id !== 'pending')
   const validRevisionIds = review.revisions.every((revision) => revision.id?.trim() && revision.observationId === o.id)
@@ -42,13 +45,13 @@ function ReviewView({ review, previewSearch }: { review: ObservationReview; prev
   return (
     <div className={styles.page}>
       <PageHeader
-        back={previewSearch === undefined ? undefined : { to: reviewPreviewPaths.queue(previewSearch), label: 'Back to Queue' }}
+        back={previewSearch === undefined ? undefined : { to: reviewPreviewPaths.queue(previewSearch), label: 'Back to Queue', state: queueReturnState(state) }}
         title={`Observation Review · ${o.id}`}
         subtitle={`${o.division.name} (${o.division.id}) · captured ${formatDateTime(o.capturedAt)} · ${review.reviewId} · version ${review.version}`}
         actions={
           <>
             {o.archivedAt && <Badge tone="neutral">Archived observation</Badge>}
-            {canCompare && <ButtonLink variant="secondary" icon="columns" to={reviewPreviewPaths.compare(o.id, previewSearch)}>Compare Versions</ButtonLink>}
+            {canCompare && <ButtonLink variant="secondary" icon="columns" to={reviewPreviewPaths.compare(o.id, previewSearch)} state={queueState}>Compare Versions</ButtonLink>}
           </>
         }
       />
@@ -117,11 +120,12 @@ function isPendingCandidate(review: ObservationReview, revision: ReviewRevision)
 function EvidenceViewerLink({ observation, revisionId, search }: {
   observation: ObservationReview['observation']; revisionId: string; search: string
 }) {
+  const { state } = useLocation()
   const workspace = useReviewWorkspace()
   const recorded = workspace.isSuccess ? scopedWorkspaceObservation(workspace.data, observation.id) : undefined
   const path = recorded && matchesEvidenceObservation(recorded, observation)
     ? observationEvidencePath(observation.id, revisionId, search) : undefined
-  return path ? <div><ButtonLink variant="secondary" icon="image" to={path}>Open evidence viewer</ButtonLink></div> : null
+  return path ? <div><ButtonLink variant="secondary" icon="image" to={path} state={readQueueNavigationState(state)}>Open evidence viewer</ButtonLink></div> : null
 }
 
 function EvidenceCard({ revision, evidence, showRevisionBadges, pending, viewer }: {

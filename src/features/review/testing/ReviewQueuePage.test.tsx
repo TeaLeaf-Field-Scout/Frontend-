@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { PageBreadcrumbsProvider } from '@/shared/components'
 import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
 import { ReviewQueuePage } from '../presentation/pages/ReviewQueuePage'
+import { reviewKeys } from '../presentation/services/queries'
 import { ReviewContext } from '../presentation/services/reviewServices'
 import { dashboardWorkspace as workspace } from './dashboardWorkspace'
 
@@ -90,6 +91,36 @@ async function paginatedWorkspace() {
 }
 
 describe('Observation Review Queue', () => {
+  it('composes changes to different filters within the same render', async () => {
+    renderQueue()
+    const table = await screen.findByRole('table', { name: tableName })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Division: All' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Source: All' }))
+    const eastHills = within(screen.getByRole('listbox', { name: 'Division' })).getByRole('option', { name: 'East Hills' })
+    const independent = within(screen.getByRole('listbox', { name: 'Source' })).getByRole('option', { name: 'Independent' })
+    act(() => {
+      eastHills.click()
+      independent.click()
+    })
+    expect(screen.getByRole('combobox', { name: 'Division: East Hills' })).toBeVisible()
+    expect(screen.getByRole('combobox', { name: 'Source: Independent' })).toBeVisible()
+    expect(observationIds(table)).toEqual(['OBS-005', 'OBS-023', 'OBS-032', 'OBS-041'])
+  })
+
+  it('lets a reset win over a pending search edit while retaining the status and sort', async () => {
+    renderQueue({ entry: `${queuePath}?status=resubmitted&q=005&sort=observation&direction=descending` })
+    const table = await screen.findByRole('table', { name: tableName })
+    const search = screen.getByRole('searchbox', { name: 'Search observations' })
+    const reset = screen.getByRole('button', { name: 'Reset filters' })
+    act(() => {
+      fireEvent.change(search, { target: { value: 'OBS-999' } })
+      reset.click()
+    })
+    expect(search).toHaveValue('')
+    expect(screen.getByLabelText('Current route')).toHaveTextContent(`${queuePath}?status=resubmitted&sort=observation&direction=descending`)
+    expect(observationIds(table)).toEqual(['OBS-005'])
+  })
+
   it('renders all 15 observations on initial load', async () => {
     renderQueue()
 
@@ -119,6 +150,50 @@ describe('Observation Review Queue', () => {
     const table = await screen.findByRole('table', { name: tableName })
     expect(screen.getByRole('tab', { name: /^All\s*15$/, selected: true })).toBeVisible()
     expect(observationCells(table)).toHaveLength(15)
+  })
+
+  it('falls back safely for malformed, repeated, unavailable, and unsupported context', async () => {
+    const entry = `${queuePath}?status=submitted&%73tatus=verified&q=%FF&division=DIV-001&disease=unknown&worker=unknown&source=other&captured=5&sort=disease&direction=ascending&page=-1&estate=EST-001`
+    renderQueue({ entry, preview: true })
+    const table = await screen.findByRole('table', { name: tableName })
+    expect(observationIds(table)).toEqual(workspace.observations.map(({ id }) => id))
+    expect(screen.getByRole('tab', { name: /^All\s*15$/, selected: true })).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: 'Search observations' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Reset filters' })).toBeDisabled()
+    expect(within(table).getByRole('columnheader', { name: 'Observation' })).toHaveAttribute('aria-sort', 'none')
+    expect(within(table).getByRole('link', { name: 'OBS-005' })).toHaveAttribute('href', `${queuePath}/observations/OBS-005`)
+  })
+
+  it('restores encoded search and keeps its exact text when building a details link', async () => {
+    const search = 'Sén + & 50% #'
+    const observation = { ...workspace.observations[0], fieldWorker: { id: 'TEST-WORKER', fullName: search } }
+    const query = new URLSearchParams({ q: search })
+    renderQueue({ entry: `${queuePath}?${query}`, preview: true, getWorkspace: async () => ({ ...workspace, observations: [observation] }) })
+    const table = await screen.findByRole('table', { name: tableName })
+    expect(screen.getByRole('searchbox', { name: 'Search observations' })).toHaveValue(search)
+    expect(observationIds(table)).toEqual([observation.id])
+    expect(within(table).getByRole('link', { name: observation.id }))
+      .toHaveAttribute('href', `${queuePath}/observations/${observation.id}?${query}`)
+  })
+
+  it('clamps an out-of-range page and revalidates page and filter options after workspace changes', async () => {
+    const { queryClient } = renderQueue({ entry: `${queuePath}?division=DIV-004&page=99`, getWorkspace: paginatedWorkspace, preview: true })
+    const table = await screen.findByRole('table', { name: tableName })
+    const pagination = within(screen.getByRole('navigation', { name: 'Pagination' }))
+    expect(pagination.getByRole('button', { name: 'Page 2', current: 'page' })).toBeVisible()
+    expect(within(table).getByRole('link', { name: 'OBS-114' })).toHaveAttribute('href', `${queuePath}/observations/OBS-114?division=DIV-004&page=2`)
+
+    const changed = {
+      ...workspace,
+      observations: workspace.observations.filter(({ division }) => division.id !== 'DIV-004'),
+      divisions: workspace.divisions.filter(({ id }) => id !== 'DIV-004'),
+    }
+    act(() => { queryClient.setQueryData(reviewKeys.workspace(), changed) })
+
+    await waitFor(() => expect(observationIds(table)).toHaveLength(changed.observations.length))
+    expect(screen.getByRole('combobox', { name: 'Division: All' })).toBeVisible()
+    expect(pagination.getByRole('button', { name: 'Page 1', current: 'page' })).toBeVisible()
+    expect(within(table).getByRole('link', { name: 'OBS-005' })).toHaveAttribute('href', `${queuePath}/observations/OBS-005`)
   })
 
   it('filters by observation ID after the search debounce', async () => {

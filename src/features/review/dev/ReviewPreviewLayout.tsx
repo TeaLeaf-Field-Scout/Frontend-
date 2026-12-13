@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Outlet } from 'react-router'
 import { Banner, PageBreadcrumbsProvider } from '@/shared/components'
 import { fixedClock } from '@/shared/utilities/clock'
@@ -5,6 +6,7 @@ import type { ReviewPort } from '../application/ports'
 import { ReviewContext, type ReviewServices } from '../presentation/services/reviewServices'
 import { dashboardWorkspace } from '../testing/dashboardWorkspace'
 import { getObservationReviewFixture } from '../testing/observationDetailsFixture'
+import { ObservationQueueNavigationContext } from './observationQueueNavigation'
 import styles from './ReviewPreviewLayout.module.css'
 
 async function unavailable(): Promise<never> {
@@ -41,13 +43,21 @@ const services: ReviewServices = {
 }
 
 export function ReviewPreviewLayout() {
+  const [searches, setSearches] = useState<ReadonlyMap<string, string>>(() => new Map())
+
+  function remember(entry: string, search: string) {
+    setSearches((previous) => previous.get(entry) === search ? previous : new Map(previous).set(entry, search))
+  }
+
   return (
     <ReviewContext.Provider value={services}>
       <div className={styles.preview}>
         <Banner tone="warning" title="Development Preview — Fixture Data" />
         {/* Keep the shell on the preview route breadcrumbs instead of the production links set by Review pages. */}
         <PageBreadcrumbsProvider>
-          <Outlet />
+          <ObservationQueueNavigationContext.Provider value={{ searches, remember }}>
+            <Outlet />
+          </ObservationQueueNavigationContext.Provider>
         </PageBreadcrumbsProvider>
       </div>
     </ReviewContext.Provider>

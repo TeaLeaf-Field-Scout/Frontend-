@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useContext, useLayoutEffect, useRef } from 'react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import {
   Button,
   Card,
@@ -12,10 +12,13 @@ import {
   Tabs,
   usePageBreadcrumbs,
 } from '@/shared/components'
-import { useDebouncedValue, useTableSort } from '@/shared/hooks'
-import { paginate } from '@/shared/utilities/pagination'
+import { useDebouncedValue } from '@/shared/hooks'
+import { nextTableSort, sortTableRows } from '@/shared/hooks/useTableSort'
+import { pageCount, paginate } from '@/shared/utilities/pagination'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
-import { reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { defaultQueueFilters, observationQueueSearch, readObservationQueueContext, type ObservationQueueContext } from '../../dev/observationQueueContext'
+import { ObservationQueueNavigationContext, readQueueNavigationState } from '../../dev/observationQueueNavigation'
+import { observationLinkPath } from '../../dev/reviewPreviewPaths'
 
 /** Review Queue sections in lifecycle order (Correction Requested, which waits for the worker, follows them). */
 const TAB_ORDER: readonly ReviewStatus[] = ['submitted', 'in_review', 'verified', 'flagged', 'referred', 'resubmitted', 'decision', 'correction_requested']
@@ -30,11 +33,11 @@ import { useReviewClock } from '../services/useReviewClock'
 import styles from '../components/review.module.css'
 
 const PAGE_SIZE = 15
-type Tab = 'all' | ReviewStatus
-type CapturedFilter = '30' | '7' | 'all'
 const DAY = 86_400_000
 
-const isTab = (value: string | null): value is Tab => value === 'all' || REVIEW_STATUSES.includes(value as ReviewStatus)
+function availableFilter(value: string, ids: readonly string[]) {
+  return ids.includes(value) ? value : 'all'
+}
 
 /** REV-02 Observation Review (formerly the Review Queue). */
 export function ReviewQueuePage({ preview = false }: { preview?: boolean } = {}) {
@@ -65,22 +68,44 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
 }) {
   const { demo } = useReviewServices()
   const now = useReviewClock()
-  const [params, setParams] = useSearchParams()
-  const statusParam = params.get('status')
-  const detailsPath = (id: string) => reviewPreviewPaths.observation(id, params.toString())
-  const tab: Tab = isTab(statusParam) ? statusParam : 'all'
-  const [search, setSearch] = useState('')
-  const [division, setDivision] = useState('all')
-  const [disease, setDisease] = useState('all')
-  const [worker, setWorker] = useState('all')
-  const [source, setSource] = useState<'all' | 'task' | 'independent'>('all')
-  const [captured, setCaptured] = useState<CapturedFilter>('30')
-  const [page, setPage] = useState(1)
-  const term = useDebouncedValue(search.trim().toLowerCase(), 200)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navigationType = useNavigationType()
+  const queueNavigation = useContext(ObservationQueueNavigationContext)
+  const state = readQueueNavigationState(location.state)
+  const entry = state?.observationQueueEntry ?? location.key
+  const latestReturnSearch = navigationType === 'PUSH' && state?.returnToObservationQueue
+    ? queueNavigation?.searches.get(entry) : undefined
+  const query = latestReturnSearch ?? location.search
+  const pending = useRef<{ entry: string; search: string; context: ObservationQueueContext } | undefined>(undefined)
 
-  const counts = countBy(observations, (item) => item.reviewStatus, REVIEW_STATUSES)
+  useLayoutEffect(() => {
+    const draft = pending.current
+    // An intermediate replacement may commit before the latest edit. A POP
+    // always restores its own URL and drops any draft from the outgoing entry.
+    if (draft && (navigationType !== 'REPLACE' || draft.entry !== entry || draft.search === location.search)) {
+      pending.current = undefined
+    }
+  }, [entry, location, navigationType])
+
+  useLayoutEffect(() => {
+    if (latestReturnSearch !== undefined && latestReturnSearch !== location.search && !pending.current) {
+      void navigate({ search: latestReturnSearch }, { replace: true, state: { observationQueueEntry: entry } })
+    }
+  }, [entry, latestReturnSearch, location.search, navigate])
+
+  const fromUrl = readObservationQueueContext(query)
   const workers = [...new Map(observations.map((item) => [item.fieldWorker.id, item.fieldWorker.fullName])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const diseases = [...new Map(observations.map((item) => [item.suspectedDisease.id, item.suspectedDisease.name])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const context: ObservationQueueContext = {
+    ...fromUrl,
+    division: availableFilter(fromUrl.division, divisions.map(({ id }) => id)),
+    disease: availableFilter(fromUrl.disease, diseases.map(([id]) => id)),
+    worker: availableFilter(fromUrl.worker, workers.map(([id]) => id)),
+  }
+  const { tab, search, division, disease, worker, source, captured, sort } = context
+  const term = useDebouncedValue(search.trim().toLowerCase(), 200)
+  const counts = countBy(observations, (item) => item.reviewStatus, REVIEW_STATUSES)
   const filtered = observations.filter(
     (item) =>
       (tab === 'all' || item.reviewStatus === tab) &&
@@ -91,37 +116,25 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
       (captured === 'all' || now.getTime() - new Date(item.capturedAt).getTime() <= Number(captured) * DAY) &&
       (!term || `${item.id} ${item.fieldWorker.fullName}`.toLowerCase().includes(term)),
   )
-  const table = useTableSort(filtered, {
+  const rows = sortTableRows(filtered, {
     observation: (row) => row.id,
     division: (row) => row.division.name,
-    disease: (row) => row.suspectedDisease.name,
-    captured: (row) => row.capturedAt,
     worker: (row) => row.fieldWorker.fullName,
-    revision: (row) => String(row.revisionNumber).padStart(3, '0'),
     status: (row) => REVIEW_STATUS_LABEL[row.reviewStatus],
-  })
+  }, sort)
   const filtersActive = search !== '' || division !== 'all' || disease !== 'all' || worker !== 'all' || source !== 'all' || captured !== '30'
-  const pageCountMax = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pageCountMax)
+  const currentPage = Math.min(context.page, pageCount(filtered.length, PAGE_SIZE))
+  const returnSearch = observationQueueSearch({ ...context, page: currentPage })
 
-  const changeTab = (value: Tab) => {
-    setPage(1)
-    setParams(value === 'all' ? {} : { status: value }, { replace: true })
-  }
-  const withReset =
-    <T,>(setter: (value: T) => void) =>
-    (value: T) => {
-      setter(value)
-      setPage(1)
-    }
-  function reset() {
-    setSearch('')
-    setDivision('all')
-    setDisease('all')
-    setWorker('all')
-    setSource('all')
-    setCaptured('30')
-    setPage(1)
+  function updateContext(changes: Partial<ObservationQueueContext> | ((current: ObservationQueueContext) => Partial<ObservationQueueContext>)) {
+    const draft = pending.current
+    const current = draft?.context ?? context
+    const next = { ...current, page: 1, ...(typeof changes === 'function' ? changes(current) : changes) }
+    const search = observationQueueSearch(next)
+    if (search === (draft?.search ?? query)) return
+    pending.current = { entry, search, context: next }
+    queueNavigation?.remember(entry, search)
+    void navigate({ search }, { replace: true, state: { observationQueueEntry: entry } })
   }
 
   return (
@@ -130,10 +143,10 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
         title="Observation Review"
         subtitle={`${observations.length} observations in ${estateIds.join(', ')}${archived ? ` · ${archived} in Observation History` : ''}${demo ? ' · demo data' : ''}`}
       />
-      <Tabs<Tab>
+      <Tabs<ObservationQueueContext['tab']>
         label="Review status"
         value={tab}
-        onChange={changeTab}
+        onChange={(tab) => updateContext({ tab })}
         items={[{ id: 'all', label: 'All', count: observations.length }, ...TAB_ORDER.map((status) => ({ id: status, label: REVIEW_STATUS_LABEL[status], count: counts[status] }))]}
       />
       {preview ? (
@@ -146,52 +159,52 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
       )}
       <Card>
         <div className={styles.filterBar}>
-          <SearchInput label="Search observations" placeholder="Search by observation ID or field worker" width={420} value={search} onChange={(event) => withReset(setSearch)(event.target.value)} />
-          <FilterSelect label="Division" value={division} onChange={withReset(setDivision)} options={[{ value: 'all', label: 'All' }, ...divisions.map((item) => ({ value: item.id, label: item.name }))]} />
-          <FilterSelect label="Disease" value={disease} onChange={withReset(setDisease)} options={[{ value: 'all', label: 'All' }, ...diseases.map(([id, name]) => ({ value: id, label: name }))]} />
-          <FilterSelect label="Field worker" value={worker} onChange={withReset(setWorker)} options={[{ value: 'all', label: 'All' }, ...workers.map(([id, name]) => ({ value: id, label: name }))]} />
-          <FilterSelect<'all' | 'task' | 'independent'>
+          <SearchInput label="Search observations" placeholder="Search by observation ID or field worker" width={420} value={search} onChange={(event) => updateContext({ search: event.target.value })} />
+          <FilterSelect label="Division" value={division} onChange={(division) => updateContext({ division })} options={[{ value: 'all', label: 'All' }, ...divisions.map((item) => ({ value: item.id, label: item.name }))]} />
+          <FilterSelect label="Disease" value={disease} onChange={(disease) => updateContext({ disease })} options={[{ value: 'all', label: 'All' }, ...diseases.map(([id, name]) => ({ value: id, label: name }))]} />
+          <FilterSelect label="Field worker" value={worker} onChange={(worker) => updateContext({ worker })} options={[{ value: 'all', label: 'All' }, ...workers.map(([id, name]) => ({ value: id, label: name }))]} />
+          <FilterSelect<ObservationQueueContext['source']>
             label="Source"
             value={source}
-            onChange={withReset(setSource)}
+            onChange={(source) => updateContext({ source })}
             options={[
               { value: 'all', label: 'All' },
               { value: 'task', label: 'Task-linked' },
               { value: 'independent', label: 'Independent' },
             ]}
           />
-          <FilterSelect<CapturedFilter>
+          <FilterSelect<ObservationQueueContext['captured']>
             label="Captured"
             value={captured}
-            onChange={withReset(setCaptured)}
+            onChange={(captured) => updateContext({ captured })}
             options={[
               { value: '30', label: 'Last 30 days' },
               { value: '7', label: 'Last 7 days' },
               { value: 'all', label: 'All dates' },
             ]}
           />
-          <Button variant="ghost" icon="refresh" onClick={reset} disabled={!filtersActive}>
+          <Button variant="ghost" icon="refresh" onClick={() => updateContext(defaultQueueFilters)} disabled={!filtersActive}>
             Reset filters
           </Button>
         </div>
         <DataTable<ReviewObservation>
           caption="Observations awaiting or completed review"
-          rows={paginate(table.rows, currentPage, PAGE_SIZE)}
+          rows={paginate(rows, currentPage, PAGE_SIZE)}
           rowKey={(row) => row.id}
-          sort={table.sort}
-          onSort={(id) => {
-            table.onSort(id)
-            setPage(1)
-          }}
+          sort={sort}
+          onSort={(id) => updateContext((current) => ({ sort: nextTableSort(id, current.sort) }))}
           empty={<EmptyState title="No observations match these filters" message="Change the status tab, search or filters to see more observations." />}
           columns={[
-            { id: 'observation', header: 'Observation', sortable: true, cell: (row) => preview ? <IdLink to={detailsPath(row.id)}>{row.id}</IdLink> : row.id },
+            { id: 'observation', header: 'Observation', sortable: true, cell: (row) => {
+              const path = preview ? observationLinkPath(row.id) : undefined
+              return path ? <IdLink to={`${path}${returnSearch}`} state={{ observationQueueEntry: entry }}>{row.id}</IdLink> : row.id
+            } },
             { id: 'division', header: 'Division', sortable: true, cell: (row) => row.division.name },
             { id: 'worker', header: 'Field worker', sortable: true, cell: (row) => <Person name={row.fieldWorker.fullName} /> },
             { id: 'status', header: 'Review status', sortable: true, cell: (row) => <ReviewStatusBadge status={row.reviewStatus} /> },
           ]}
         />
-        {filtered.length > 0 && <Pagination page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} itemLabel="observations" />}
+        {filtered.length > 0 && <Pagination page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={(page) => updateContext({ page })} itemLabel="observations" />}
       </Card>
     </div>
   )

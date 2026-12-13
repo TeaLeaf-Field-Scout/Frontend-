@@ -121,6 +121,276 @@ test.describe('Observation Review queue interactions', () => {
     await expect(observationIds(page)).toHaveCount(0)
   })
 
+  for (const returnMethod of ['Back to Queue', 'Browser Back']) {
+    test(`restores the OBS-005 search through ${returnMethod}`, async ({ page }) => {
+      await page.goto(appURL(queuePath))
+      const search = page.getByRole('searchbox', { name: 'Search observations' })
+      await search.fill('OBS-005')
+      await expect(observationIds(page)).toHaveText(['OBS-005'])
+      await page.getByRole('link', { name: 'OBS-005', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
+
+      if (returnMethod === 'Browser Back') await page.goBack()
+      else await page.getByRole('link', { name: returnMethod, exact: true }).click()
+
+      await expect(search).toHaveValue('OBS-005')
+      await expect(observationIds(page)).toHaveText(['OBS-005'])
+    })
+  }
+
+  for (const width of [1440, 390]) {
+    test(`composes rapid queue changes and keeps the latest search at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(appURL(queuePath))
+      const tab = page.getByRole('tab', { name: /^Resubmitted\s*1$/ })
+      const search = page.getByRole('searchbox', { name: 'Search observations' })
+      await tab.evaluate((button) => {
+        const input = document.querySelector('input[aria-label="Search observations"]')
+        if (!(button instanceof HTMLButtonElement) || !(input instanceof HTMLInputElement)) {
+          throw new Error('Expected queue status and search controls')
+        }
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+        button.click()
+        for (const value of ['OBS-999', 'OBS-005']) {
+          setValue?.call(input, value)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+      })
+      await expect(page).toHaveURL(appURL(`${queuePath}?status=resubmitted&q=OBS-005`))
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await expect(search).toHaveValue('OBS-005')
+      await expect(observationIds(page)).toHaveText(['OBS-005'])
+    })
+
+    test(`keeps an intentional reset when an older Details entry returns at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(appURL(`${queuePath}?q=OBS-005`))
+      const search = page.getByRole('searchbox', { name: 'Search observations' })
+      await page.getByRole('link', { name: 'OBS-005', exact: true }).click()
+      const detailsUrl = appURL(`${queuePath}/observations/OBS-005?q=OBS-005`)
+      await expect(page).toHaveURL(detailsUrl)
+      await page.goBack()
+      await expect(search).toHaveValue('OBS-005')
+      await page.getByRole('button', { name: 'Reset filters' }).click()
+      await expect(page).toHaveURL(appURL(queuePath))
+      await expect(observationIds(page)).toHaveCount(15)
+      await page.goForward()
+      await expect(page).toHaveURL(detailsUrl)
+      await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+      await expect(page).toHaveURL(appURL(queuePath))
+      await expect(search).toHaveValue('')
+      await expect(observationIds(page)).toHaveCount(15)
+    })
+
+    test(`restores queue filters and sort through comparison and evidence at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const requests: string[] = []
+      page.on('request', (request) => {
+        if (['fetch', 'xhr'].includes(request.resourceType()) || !['GET', 'HEAD'].includes(request.method())) {
+          requests.push(`${request.method()} ${request.url()}`)
+        }
+      })
+      const storage = () => page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))
+      await page.goto(appURL(queuePath))
+      const before = await storage()
+      const search = page.getByRole('searchbox', { name: 'Search observations' })
+      const row = page.getByRole('link', { name: 'OBS-005', exact: true })
+      const tab = page.getByRole('tab', { name: /^Resubmitted\s*1$/ })
+      const sort = page.getByRole('columnheader', { name: 'Observation', exact: true })
+      await tab.click()
+      await search.fill('OBS-005')
+      await selectFilter(page, 'Division', 'All', 'East Hills')
+      await selectFilter(page, 'Disease', 'All', 'Blister blight')
+      await selectFilter(page, 'Field worker', 'All', 'Hiruni Nadeesha')
+      await selectFilter(page, 'Source', 'All', 'Independent')
+      await selectFilter(page, 'Captured', 'Last 30 days', 'All dates')
+      await sort.getByRole('button', { name: 'Observation' }).click()
+      await sort.getByRole('button', { name: 'Observation' }).click()
+      await expect(sort).toHaveAttribute('aria-sort', 'descending')
+      const queueUrl = page.url()
+      const expectContext = async () => {
+        await expect(page).toHaveURL(queueUrl)
+        await expect(search).toHaveValue('OBS-005')
+        await expect(tab).toHaveAttribute('aria-selected', 'true')
+        await expect(sort).toHaveAttribute('aria-sort', 'descending')
+        for (const filter of ['Division: East Hills', 'Disease: Blister blight', 'Field worker: Hiruni Nadeesha', 'Source: Independent', 'Captured: All dates']) {
+          await expect(page.getByRole('combobox', { name: filter })).toBeVisible()
+        }
+        await expect(observationIds(page)).toHaveText(['OBS-005'])
+      }
+      await page.reload()
+      await expectContext()
+      await row.press('Enter')
+      await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
+      const detailsUrl = page.url()
+      await page.goBack()
+      await expectContext()
+      await page.goForward()
+      await expect(page).toHaveURL(detailsUrl)
+
+      await page.getByRole('link', { name: 'Compare Versions' }).click()
+      const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
+      await expect(breadcrumbs.getByRole('link', { name: 'Observation Review' })).toHaveAttribute('href', new URL(queueUrl).pathname + new URL(queueUrl).search)
+      await page.getByRole('link', { name: 'Back to observation', exact: true }).click()
+      await expect(page).toHaveURL(detailsUrl)
+      await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+      await expectContext()
+
+      await row.press('Enter')
+      const evidenceLink = page.getByRole('link', { name: 'Open evidence viewer' })
+      const queueSearch = new URL(queueUrl).search
+      const evidencePath = `${queuePath}/observations/OBS-005/evidence${queueSearch}&revision=OBSR-005-2`
+      await expect(evidenceLink).toHaveAttribute('href', evidencePath)
+      await evidenceLink.click()
+      await expect(page).toHaveURL(appURL(evidencePath))
+      await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toBeVisible()
+      await page.reload()
+      await expect(page).toHaveURL(appURL(evidencePath))
+      await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toBeVisible()
+      const evidenceBack = page.getByRole('link', { name: 'Back to observation review', exact: true })
+      await expect(evidenceBack).toHaveAttribute('href', `${queuePath}/observations/OBS-005${queueSearch}`)
+      await evidenceBack.click()
+      await expect(page).toHaveURL(detailsUrl)
+      await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+      await expectContext()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+      await page.getByRole('button', { name: 'Reset filters' }).click()
+      await page.reload()
+      await expect(search).toHaveValue('')
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await expect(sort).toHaveAttribute('aria-sort', 'descending')
+      await expect(page.getByRole('button', { name: 'Reset filters' })).toBeDisabled()
+      expect(await storage()).toEqual(before)
+      expect(requests).toEqual([])
+    })
+  }
+
+  for (const destination of [
+    { label: 'Compare Versions', suffix: '/compare', heading: 'Compare Versions · OBS-005' },
+    { label: 'Open evidence viewer', suffix: '/evidence', heading: 'Revision 2 · OBSR-005-2' },
+  ]) {
+    test(`returns from a historical ${destination.suffix.slice(1)} breadcrumb after repeated resets`, async ({ page, context }) => {
+      const historical = '?status=resubmitted&q=OBS-005&sort=observation&direction=descending'
+      const resetQuery = '?status=resubmitted&sort=observation&direction=descending'
+      const details = `${queuePath}/observations/OBS-005`
+      const destinationUrl = appURL(`${details}${destination.suffix}${historical}${destination.suffix === '/evidence' ? '&revision=OBSR-005-2' : ''}`)
+      const search = page.getByRole('searchbox', { name: 'Search observations' })
+      const reset = page.getByRole('button', { name: 'Reset filters' })
+      const queueBreadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Observation Review' })
+      await page.goto(appURL(queuePath + historical))
+      await page.getByRole('link', { name: 'OBS-005', exact: true }).click()
+      await page.getByRole('link', { name: destination.label }).click()
+      await expect(page).toHaveURL(destinationUrl)
+      await expect(page.getByRole('heading', { name: destination.heading })).toBeVisible()
+
+      // An independently opened URL carries only the historical, shareable search.
+      const independent = await context.newPage()
+      await independent.goto(destinationUrl)
+      await expect(independent.getByRole('heading', { name: destination.heading })).toBeVisible()
+      await independent.reload()
+      await expect(independent.getByRole('heading', { name: destination.heading })).toBeVisible()
+
+      await page.goBack()
+      await expect(page).toHaveURL(appURL(details + historical))
+      await page.goBack()
+      await expect(search).toHaveValue('OBS-005')
+      await reset.click()
+      await expect(page).toHaveURL(appURL(queuePath + resetQuery))
+      await search.fill('OBS-005')
+      await expect(page).toHaveURL(appURL(queuePath + historical))
+      await reset.click()
+      await expect(page).toHaveURL(appURL(queuePath + resetQuery))
+      await page.goForward()
+      await expect(page).toHaveURL(appURL(details + historical))
+      await page.goForward()
+      await expect(page).toHaveURL(destinationUrl)
+      await queueBreadcrumb.click()
+      await expect(page).toHaveURL(appURL(queuePath + resetQuery))
+      await expect(search).toHaveValue('')
+      await expect(page.getByRole('tab', { name: /^Resubmitted\s*1$/, selected: true })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'Observation', exact: true })).toHaveAttribute('aria-sort', 'descending')
+      await expect(observationIds(page)).toHaveText(['OBS-005'])
+
+      await independent.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Observation Review' }).click()
+      await expect(independent).toHaveURL(appURL(queuePath + historical))
+      await expect(independent.getByRole('searchbox', { name: 'Search observations' })).toHaveValue('OBS-005')
+      await independent.close()
+    })
+  }
+
+  test('keeps queue context separate from observation scope and strict evidence revision selection', async ({ page }) => {
+    const query = '?status=resubmitted&q=OBS-005&division=DIV-005&returnTo=https%3A%2F%2Fexample.test'
+    const viewerPath = `${queuePath}/observations/OBS-005/evidence`
+    const unavailable = page.getByRole('heading', { name: 'Evidence viewer unavailable in this preview' })
+    const pinned = page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })
+    await page.goto(appURL(viewerPath + query + '&revision=OBSR-005-2'))
+    await expect(pinned).toBeVisible()
+
+    for (const revision of ['%FF', '%ZZ', 'OBSR-014-1', 'OBSR-005-2&%72evision=OBSR-005-2']) {
+      await page.goto(appURL(viewerPath + query + '&revision=' + revision))
+      await expect(unavailable).toBeVisible()
+      await expect(pinned).toHaveCount(0)
+    }
+    await page.goto(appURL(viewerPath.replace('OBS-005', 'OBS-999') + query + '&revision=OBSR-005-2'))
+    await expect(unavailable).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to observation review' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+    await expect(page).toHaveURL(appURL(`${queuePath}?status=resubmitted&q=OBS-005&division=DIV-005`))
+    await expect(observationIds(page)).toHaveText(['OBS-005'])
+  })
+
+  for (const { scenario, fixtureEdit } of [
+    { scenario: 'a mismatched estate and division', fixtureEdit: 'dashboardWorkspace.divisions.find(({ id }) => id === original.division.id).estateId = "EST-OTHER";' },
+    { scenario: 'a duplicate observation', fixtureEdit: 'dashboardWorkspace.observations.push({ ...original });' },
+  ]) {
+    test(`withholds pinned evidence for ${scenario} even with valid queue context`, async ({ page }) => {
+      await page.route('**/src/features/review/testing/dashboardWorkspace.ts*', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, body: `${await response.text()}
+          const original = dashboardWorkspace.observations.find(({ id }) => id === 'OBS-005');
+          ${fixtureEdit}` })
+      })
+      const query = '?status=resubmitted&q=OBS-005&division=DIV-005'
+      await page.goto(appURL(`${queuePath}/observations/OBS-005/evidence${query}&revision=OBSR-005-2`))
+      await expect(page.getByRole('heading', { name: 'Evidence viewer unavailable in this preview' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'Back to observation review' })).toHaveCount(0)
+      await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+      await expect(page).toHaveURL(appURL(queuePath + query))
+      await expect(page.getByRole('searchbox', { name: 'Search observations' })).toHaveValue('OBS-005')
+    })
+  }
+
+  test('restores the same rows on page two of a scoped fixture queue', async ({ page }) => {
+    await page.route('**/src/features/review/testing/dashboardWorkspace.ts*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, body: `${await response.text()}
+        const source = dashboardWorkspace.observations.find(({ id }) => id === 'OBS-013');
+        dashboardWorkspace.observations.push(...Array.from({length: 14}, (_, i) => ({ ...source, id: 'OBS-' + (101 + i) })));` })
+    })
+    await page.goto(appURL(`${queuePath}?status=submitted`))
+    const sort = page.getByRole('columnheader', { name: 'Observation', exact: true })
+    await sort.getByRole('button', { name: 'Observation' }).click()
+    const pagination = page.getByRole('navigation', { name: 'Pagination' })
+    await pagination.getByRole('button', { name: 'Page 2' }).click()
+    const pageTwo = appURL(`${queuePath}?status=submitted&sort=observation&direction=ascending&page=2`)
+    const rows = ['OBS-113', 'OBS-114']
+    await expect(page).toHaveURL(pageTwo)
+    await expect(observationIds(page)).toHaveText(rows)
+    await page.getByRole('link', { name: 'OBS-114', exact: true }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Observation Review · OBS-114' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Observation Review · OBS-114' })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to Queue', exact: true }).click()
+    await expect(page).toHaveURL(pageTwo)
+    await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+    await expect(pagination.getByRole('button', { name: 'Page 2', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(observationIds(page)).toHaveText(rows)
+    await selectFilter(page, 'Division', 'All', 'Riverbank')
+    await expect(pagination.getByRole('button', { name: 'Page 1', exact: true })).toHaveAttribute('aria-current', 'page')
+  })
+
   test('filters by source and division independently and together, then resets to all observations', async ({ page }) => {
     await page.goto(appURL(queuePath))
 

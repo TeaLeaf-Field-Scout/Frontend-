@@ -14,13 +14,13 @@ function isRouteHandle(handle: unknown): handle is RouteHandle {
 
 function useBreadcrumbs(): readonly BreadcrumbItem[] {
   const matches = useMatches()
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   const override = usePageBreadcrumbOverride()
   if (override) return override
   for (let index = matches.length - 1; index >= 0; index -= 1) {
     const { handle, params } = matches[index]
     if (isRouteHandle(handle)) {
-      return typeof handle.breadcrumbs === 'function' ? handle.breadcrumbs(params, search) : handle.breadcrumbs
+      return typeof handle.breadcrumbs === 'function' ? handle.breadcrumbs(params, search, state) : handle.breadcrumbs
     }
   }
   return []

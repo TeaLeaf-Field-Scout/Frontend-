@@ -1,6 +1,7 @@
 import { matchRoutes } from 'react-router'
 import { CORRECTION_STATUSES } from '../domain/models'
 import type { QuarantineItem, Referral } from '../domain/models'
+import { observationQueueSearch, readObservationQueueContext } from './observationQueueContext'
 
 export const queuePath = '/dev/reviews'
 export const dashboardPath = `${queuePath}/dashboard`
@@ -19,13 +20,12 @@ export const observationPath = `${queuePath}/${observationSegment}`
 const observationLinkRoutes = [{ path: `${observationPath}/:observationId` }]
 const observationEvidenceRoutes = [{ path: `${observationPath}/:observationId/evidence` }]
 
-function queueStatus(search: string): string {
-  const status = new URLSearchParams(search).get('status')
-  return status ? `?${new URLSearchParams({ status })}` : ''
+function queueSearch(search: string) {
+  return observationQueueSearch(readObservationQueueContext(search))
 }
 
 function observation(id: string, search = ''): string {
-  return `${observationPath}/${encodeURIComponent(id)}${queueStatus(search)}`
+  return `${observationPath}/${encodeURIComponent(id)}${queueSearch(search)}`
 }
 
 export function observationLinkPath(id: string) {
@@ -43,7 +43,7 @@ export function observationEvidencePath(observationId: string, revisionId: strin
   if (!observation) return undefined
   const path = `${observation}/evidence`
   if (matchRoutes(observationEvidenceRoutes, path)?.[0].params.observationId !== observationId) return undefined
-  const params = new URLSearchParams(queueStatus(search))
+  const params = new URLSearchParams(queueSearch(search))
   params.set('revision', revisionId)
   return `${path}?${params}`
 }
@@ -56,9 +56,9 @@ export const reviewPreviewPaths = {
   referrals: (search = '') => `${referralsPath}${referralSearch(search)}`,
   expertDiagnosis: (id: string, search = '') => `${referralsPath}/${encodeURIComponent(id)}/diagnosis${referralSearch(search)}`,
   quarantineRecord: (id: string) => `${quarantinePath}/${encodeURIComponent(id)}`,
-  queue: (search = '') => `${queuePath}${queueStatus(search)}`,
+  queue: (search = '') => `${queuePath}${queueSearch(search)}`,
   observation,
-  compare: (id: string, search = '') => `${observation(id)}/compare${queueStatus(search)}`,
+  compare: (id: string, search = '') => `${observation(id)}/compare${queueSearch(search)}`,
   correctionQueue: (search = '') => `${correctionQueuePath}${correctionStatus(search)}`,
   correction: (id: string, search = '') => `${correction(id)}${correctionStatus(search)}`,
   correctionCompare: (id: string, search = '') => `${correction(id)}/compare${correctionStatus(search)}`,
