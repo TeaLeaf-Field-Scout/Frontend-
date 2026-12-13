@@ -14,6 +14,7 @@ const previewPaths = [
   '/dev/reviews/referrals/REF-006/diagnosis?sent=REF-042',
   '/dev/reviews/quarantine',
   '/dev/reviews/quarantine/QUA-002',
+  '/dev/reviews/history',
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
   '/dev/reviews/observations/OBS-005/compare',
@@ -42,13 +43,15 @@ const previewMarkers = [
   'This record could not be uniquely resolved in the preview workspace.',
   'Recorded intake and decision states for quarantined offline items.',
   'QDEVOBS-002',
+  'Selected observation decisions recorded in this fixture workspace.',
+  'No decision history available',
   'OBSR-005-2',
   'Updated synthetic symptom description',
   'This observation is unavailable in the Review development preview',
 ]
 
 for (const relativePath of await readdir('dist', { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join('dist', relativePath), 'utf8')
   for (const marker of previewMarkers) {
@@ -74,13 +77,14 @@ try {
   await expect(page.getByRole('heading', { name: 'TeaLeaf Field Scout', exact: true })).toBeVisible()
   const navigation = page.getByRole('navigation', { name: 'Main' })
   await expect(navigation.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(navigation.getByRole('link', { name: /^(Dashboard|Observation Review|Corrections|Expert Referrals|Quarantine)$/ })).toHaveCount(0)
+  const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Observation Review|Corrections|Expert Referrals|Quarantine|Decision History)$/ })
+  await expect(reviewNavigation).toHaveCount(0)
 
   for (const path of previewPaths) {
     await page.goto(`${url}#${path}`)
     await expect(page).toHaveURL(`${url}#${path}`)
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
-    await expect(navigation.getByRole('link', { name: /^(Dashboard|Observation Review|Corrections|Expert Referrals|Quarantine)$/ })).toHaveCount(0)
+    await expect(reviewNavigation).toHaveCount(0)
     console.log(`Production hash fallback verified for ${path}`)
   }
   console.log('Production login redirect and Home verified in Chromium.')

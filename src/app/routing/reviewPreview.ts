@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
-import { correctionQueuePath, correctionQueueSegment, dashboardPath, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
+import { correctionQueuePath, correctionQueueSegment, dashboardPath, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
@@ -64,6 +64,12 @@ export const reviewPreviewNavigation: RoleNavigation = {
           to: quarantinePath,
           icon: 'archive',
         },
+        {
+          label: 'Decision History',
+          to: historyPath,
+          icon: 'history',
+          end: true,
+        },
       ],
     },
   ],
@@ -79,6 +85,19 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
       return { Component: ReviewPreviewLayout }
     },
     children: [
+      {
+        path: historySegment,
+        lazy: async () => {
+          const { DecisionHistoryPage } = await import('@/features/review/presentation/pages/DecisionHistoryPage')
+          return { Component: DecisionHistoryPage }
+        },
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Decision History' },
+          ],
+        } satisfies RouteHandle,
+      },
       {
         path: quarantineSegment,
         lazy: async () => {

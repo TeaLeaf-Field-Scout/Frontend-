@@ -69,30 +69,14 @@ const recordedClaimDates: Readonly<Partial<Record<string, string>>> = {
 
 type HistoricalDecision = ReviewRevision['decisions'][number]
 
-// REV-17 observation decisions from Test-web 716e1ca, src/fixtures/seed/review.ts.
-// These legacy rows omit revision numbers; the source detail projection associates them with revision 1.
-const originalDecisionSeeds = {
-  'OBS-040': ['DEC-001', 'flagged', '2026-10-03', null],
-  'OBS-041': ['DEC-002', 'correction_requested', '2026-10-04', 'Retake clearer image'],
-  'OBS-042': ['DEC-003', 'referred', '2026-10-05', null],
-  'OBS-023': ['DEC-004', 'referred', '2026-10-05', null],
-  'OBS-004': ['DEC-005', 'flagged', '2026-10-05', null],
-  'OBS-024': ['DEC-006', 'flagged', '2026-10-06', null],
-  'OBS-005': ['DEC-007', 'correction_requested', '2026-10-06', 'Retake clearer image'],
-  'OBS-006': ['DEC-008', 'referred', '2026-10-07T13:00:00+05:30', null],
-  'OBS-032': ['DEC-009', 'verified', '2026-10-14', null],
-  'OBS-015': ['DEC-010', 'verified', '2026-10-16', null],
-} satisfies Record<string, [id: string, outcome: HistoricalDecision['outcome'], decidedAt: string, note: string | null]>
-
-const originalDecisionsById = new Map(Object.entries(originalDecisionSeeds).map(([observationId, seed]) => {
-  const [id, outcome, decidedAt, note] = seed
+// These legacy rows omit revision numbers. Preserve the existing observation
+// detail projection's association of the original decision with revision 1.
+const originalDecisionsById = new Map(dashboardWorkspace.decisions.map((record) => {
+  const { id, outcome, decidedAt, note, decidedBy, transition, actorRole } = record
   const decision: HistoricalDecision = {
-    id, outcome, decidedAt, note,
-    decidedBy: dashboardWorkspace.actor.fullName,
-    transition: null,
-    actorRole: null,
+    id, outcome, decidedAt, note, decidedBy: decidedBy.fullName, transition, actorRole,
   }
-  return [observationId, decision]
+  return [record.targetId, decision]
 }))
 
 function projectDetail(observation: ReviewObservation): ObservationReview {

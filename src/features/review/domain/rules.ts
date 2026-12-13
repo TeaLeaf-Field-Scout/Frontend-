@@ -12,6 +12,7 @@ import type {
   FlagInput,
   ReferralInput,
   RejectCorrectionInput,
+  ReviewDecision,
   ReviewStatus,
   ReviewWorkspace,
   VerifyInput,
@@ -33,6 +34,31 @@ export function scopedIngestionQuarantine({ quarantine, estates, divisions }: Re
 function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewWorkspace['divisions'], estateId: string, divisionId: string) {
   return estates.some(({ id }) => id === estateId)
     && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
+}
+
+const recordedObservationOutcomes: Partial<Record<ReviewDecision['type'], ReviewDecision['outcome']>> = {
+  verification: 'verified',
+  flag: 'flagged',
+  correction: 'correction_requested',
+  referral: 'referred',
+}
+
+export function scopedObservationDecisions({ decisions, observations, estates, divisions }: ReviewWorkspace) {
+  return decisions.flatMap((decision) => {
+    const outcome = recordedObservationOutcomes[decision.type]
+    if (!outcome || outcome !== decision.outcome
+      || typeof decision.id !== 'string' || !decision.id.trim()
+      || typeof decision.targetId !== 'string' || !decision.targetId.trim()
+      || decisions.filter(({ id }) => id === decision.id).length !== 1) return []
+
+    const matches = observations.filter(({ id }) => id === decision.targetId)
+    if (matches.length !== 1) return []
+    const [observation] = matches
+    if (decision.divisionId !== observation.division.id
+      || !isWorkspacePair(estates, divisions, observation.estate.id, observation.division.id)) return []
+
+    return [{ decision, observation }]
+  })
 }
 
 /** Status after each observation decision (REV-04/05/06/12 "Resulting status"). */

@@ -11,6 +11,23 @@ export function formatQuarantineDate(value: string) {
 
 export const notRecorded = 'Not recorded'
 
+const decisionDatePattern = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2}))?$/
+
+export function recordedDecisionDate(value: unknown) {
+  if (typeof value !== 'string') return undefined
+  const match = decisionDatePattern.exec(value)
+  if (!match || match[0] !== value) return undefined
+
+  // Validate the recorded calendar day before applying the timestamp's offset.
+  // Date can roll impossible calendar days into the following month.
+  const day = match[1]
+  const calendar = new Date(`${day}T00:00:00Z`)
+  if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== day
+    || !Number.isFinite(instant(value).getTime())) return undefined
+
+  return { day, label: formatDateTime(value) }
+}
+
 export function recordedReferralDate(value: string | null, format = formatDateTime) {
   return typeof value === 'string' && Number.isFinite(instant(value).getTime()) ? format(value) : notRecorded
 }
