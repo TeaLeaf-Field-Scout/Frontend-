@@ -7,6 +7,17 @@ const details = `${queue}/observations/OBS-005`
 const compare = `${details}/compare`
 const workflowAction = /^(Start Review|Verify|Flag|Request Correction|Refer|Reopen|End Process|Approve|Reject)\b/i
 
+declare global {
+  interface Window {
+    observationReadGates?: Array<{
+      id: string
+      signal?: AbortSignal
+      release: () => void
+      completed: boolean
+    }>
+  }
+}
+
 async function expectNoWorkflowActions(page: Page) {
   const main = page.getByRole('main')
   await expect(main.getByRole('button', { name: workflowAction })).toHaveCount(0)
@@ -122,6 +133,88 @@ test('loads Details directly and after refresh, then uses the Compare and Queue 
   expect(await page.evaluate(() => ({
     local: Object.entries(localStorage), session: Object.entries(sessionStorage), cookie: document.cookie,
   }))).toEqual({ local: [], session: [], cookie: '' })
+})
+
+test('ignores a late Details read after switching observations and reads afresh on return', async ({ page }) => {
+  const unexpectedRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' || ['fetch', 'xhr'].includes(request.resourceType())) {
+      unexpectedRequests.push(`${request.method()} ${request.url()}`)
+    }
+  })
+
+  await page.route('**/src/features/review/testing/observationDetailsFixture.ts*', async (route) => {
+    const response = await route.fetch()
+    const source = await response.text()
+    const fixtureExport = 'export const getObservationReviewFixture ='
+    expect(source).toContain(fixtureExport)
+    // Deliberately let the fixture finish even after abort, like an adapter that replies late.
+    await route.fulfill({ response, body: `${source.replace(fixtureExport, 'const readFixture =')}
+      window.observationReadGates = [];
+      export async function getObservationReviewFixture(id, signal) {
+        const snapshot = await readFixture(id, signal);
+        const gate = { id, signal, completed: false };
+        await new Promise(resolve => {
+          gate.release = resolve;
+          window.observationReadGates.push(gate);
+        });
+        gate.completed = true;
+        return snapshot;
+      }` })
+  })
+
+  async function openPendingRead(id: string) {
+    const firstNewGate = await page.evaluate(() => window.observationReadGates?.length ?? 0)
+    await page.getByRole('link', { name: id, exact: true }).click()
+    await expect(page).toHaveURL(appURL(`${queue}/observations/${id}`))
+    await expect(page.getByLabel('Loading observation review')).toHaveAttribute('aria-busy', 'true')
+
+    // Strict Mode can create a cancelled mount read before the active read.
+    const handle = await page.waitForFunction(({ id, firstNewGate }) => {
+      const index = window.observationReadGates?.findIndex((gate, index) =>
+        index >= firstNewGate && gate.id === id && gate.signal?.aborted === false,
+      ) ?? -1
+      return index === -1 ? null : { index }
+    }, { id, firstNewGate })
+    const gate = await handle.jsonValue()
+    await handle.dispose()
+    if (!gate) throw new Error(`No active fixture read for ${id}`)
+    return gate.index
+  }
+
+  async function finishRead(index: number) {
+    await page.evaluate((index) => window.observationReadGates![index].release(), index)
+    await expect.poll(() => page.evaluate((index) => window.observationReadGates?.[index]?.completed, index)).toBe(true)
+  }
+
+  await page.goto(appURL(queue))
+  const outdatedRead = await openPendingRead('OBS-005')
+  await page.goBack()
+  await expect(page).toHaveURL(appURL(queue))
+  const currentRead = await openPendingRead('OBS-014')
+  await expect.poll(() => page.evaluate((index) => window.observationReadGates?.[index]?.signal?.aborted, outdatedRead)).toBe(true)
+  await expect(page.getByRole('table', { name: 'Submitted revisions' })).toHaveCount(0)
+
+  await finishRead(currentRead)
+  const currentHeading = page.getByRole('heading', { name: 'Observation Review · OBS-014' })
+  const currentRevision = page.getByRole('heading', { name: 'Revision 1 · OBSR-014-1' })
+  await expect(currentHeading).toBeVisible()
+  await expect(currentRevision).toBeVisible()
+
+  await finishRead(outdatedRead)
+  await expect(currentHeading).toBeVisible()
+  await expect(currentRevision).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page).toHaveURL(appURL(queue))
+  const returnRead = await openPendingRead('OBS-005')
+  expect(returnRead).toBeGreaterThan(outdatedRead)
+  await finishRead(returnRead)
+  await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toBeVisible()
+  await expectNoWorkflowActions(page)
+  expect(unexpectedRequests).toEqual([])
 })
 
 test('loads Compare directly on a narrow screen, survives refresh and handles unknown IDs', async ({ page }) => {
