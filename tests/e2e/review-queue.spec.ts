@@ -121,6 +121,57 @@ test.describe('Observation Review queue interactions', () => {
     await expect(observationIds(page)).toHaveCount(0)
   })
 
+  for (const width of [1440, 390]) {
+    test(`distinguishes queue empty states and recovers with keyboard Reset at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const unexpectedRequests: string[] = []
+      page.on('request', (request) => {
+        if (request.method() !== 'GET' || ['fetch', 'xhr'].includes(request.resourceType())) {
+          unexpectedRequests.push(`${request.method()} ${request.url()}`)
+        }
+      })
+      let fixtureMode: 'empty' | 'no-resubmitted' | 'normal' = 'empty'
+      await page.route('**/src/features/review/testing/dashboardWorkspace.ts*', async (route) => {
+        const response = await route.fetch()
+        const edit = fixtureMode === 'empty'
+          ? 'dashboardWorkspace.observations = [];'
+          : fixtureMode === 'no-resubmitted'
+            ? 'dashboardWorkspace.observations = dashboardWorkspace.observations.filter(row => row.reviewStatus !== "resubmitted");'
+            : ''
+        await route.fulfill({ response, body: `${await response.text()}\n${edit}` })
+      })
+
+      await page.goto(appURL(`${queuePath}?status=submitted&q=OBS-999&page=99`))
+      await expect(page.getByRole('heading', { name: 'No observations available in your current workspace' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: /^Submitted\s*0$/, selected: true })).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+
+      fixtureMode = 'no-resubmitted'
+      await page.goto(appURL(`${queuePath}?status=resubmitted&q=OBS-999`))
+      await expect(page.getByRole('heading', { name: 'No observations match the selected status' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: /^Resubmitted\s*0$/, selected: true })).toBeVisible()
+
+      fixtureMode = 'normal'
+      const sortQuery = 'sort=observation&direction=descending'
+      await page.goto(appURL(`${queuePath}?status=submitted&q=OBS-005&division=DIV-005&${sortQuery}&page=99`))
+      await expect(page.getByRole('heading', { name: 'No observations match these filters' })).toBeVisible()
+      const reset = page.getByRole('button', { name: 'Reset filters' })
+      await expect(reset).toHaveCount(1)
+      await reset.focus()
+      await expect(reset).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(appURL(`${queuePath}?status=submitted&${sortQuery}`))
+      await expect(page.getByRole('tab', { name: /^Submitted\s*3$/, selected: true })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'Observation', exact: true })).toHaveAttribute('aria-sort', 'descending')
+      await expect(observationIds(page)).toHaveText(['OBS-031', 'OBS-022', 'OBS-013'])
+      await expect(reset).toBeDisabled()
+      expect(await page.evaluate(() => ({
+        local: Object.entries(localStorage), session: Object.entries(sessionStorage), cookie: document.cookie,
+      }))).toEqual({ local: [], session: [], cookie: '' })
+      expect(unexpectedRequests).toEqual([])
+    })
+  }
+
   for (const returnMethod of ['Back to Queue', 'Browser Back']) {
     test(`restores the OBS-005 search through ${returnMethod}`, async ({ page }) => {
       await page.goto(appURL(queuePath))

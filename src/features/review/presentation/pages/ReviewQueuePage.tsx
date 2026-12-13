@@ -23,7 +23,7 @@ import { observationLinkPath } from '../../dev/reviewPreviewPaths'
 /** Review Queue sections in lifecycle order (Correction Requested, which waits for the worker, follows them). */
 const TAB_ORDER: readonly ReviewStatus[] = ['submitted', 'in_review', 'verified', 'flagged', 'referred', 'resubmitted', 'decision', 'correction_requested']
 
-import { countBy } from '../../domain/rules'
+import { countBy, scopedWorkspaceObservation } from '../../domain/rules'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { reviewPaths } from '../components/format'
 import { IdLink, Person } from '../components/parts'
@@ -45,16 +45,20 @@ export function ReviewQueuePage({ preview = false }: { preview?: boolean } = {})
   const query = useReviewWorkspace()
   return (
     <QueryBoundary query={query} label="observation review">
-      {(workspace) => (
+      {(workspace) => {
+        const scopedObservations = workspace.observations.filter(({ id }) => scopedWorkspaceObservation(workspace, id) !== undefined)
         // Finalised observations leave the queue 24 hours after their final decision (Observation History).
-        <Queue
-          observations={workspace.observations.filter((item) => !item.archivedAt)}
-          archived={workspace.observations.filter((item) => item.archivedAt).length}
-          estateIds={workspace.estates.map((estate) => estate.id)}
-          divisions={workspace.divisions}
-          preview={preview}
-        />
-      )}
+        const availableObservations = scopedObservations.filter((item) => !item.archivedAt)
+        return (
+          <Queue
+            observations={availableObservations}
+            archived={scopedObservations.length - availableObservations.length}
+            estateIds={workspace.estates.map((estate) => estate.id)}
+            divisions={workspace.divisions}
+            preview={preview}
+          />
+        )
+      }}
     </QueryBoundary>
   )
 }
@@ -125,6 +129,11 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
   const filtersActive = search !== '' || division !== 'all' || disease !== 'all' || worker !== 'all' || source !== 'all' || captured !== '30'
   const currentPage = Math.min(context.page, pageCount(filtered.length, PAGE_SIZE))
   const returnSearch = observationQueueSearch({ ...context, page: currentPage })
+  const emptyState = observations.length === 0
+    ? <EmptyState icon="inbox" title="No observations available in your current workspace" />
+    : tab !== 'all' && counts[tab] === 0
+      ? <EmptyState icon="inbox" title="No observations match the selected status" message="Choose another status to broaden the results." />
+      : <EmptyState title="No observations match these filters" message="Change the status tab, search or filters to see more observations." />
 
   function updateContext(changes: Partial<ObservationQueueContext> | ((current: ObservationQueueContext) => Partial<ObservationQueueContext>)) {
     const draft = pending.current
@@ -193,7 +202,7 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
           rowKey={(row) => row.id}
           sort={sort}
           onSort={(id) => updateContext((current) => ({ sort: nextTableSort(id, current.sort) }))}
-          empty={<EmptyState title="No observations match these filters" message="Change the status tab, search or filters to see more observations." />}
+          empty={emptyState}
           columns={[
             { id: 'observation', header: 'Observation', sortable: true, cell: (row) => {
               const path = preview ? observationLinkPath(row.id) : undefined

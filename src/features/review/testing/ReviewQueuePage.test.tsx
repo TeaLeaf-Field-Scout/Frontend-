@@ -273,6 +273,7 @@ describe('Observation Review Queue', () => {
 
     expect(screen.getByLabelText('Loading observation review')).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByRole('table', { name: tableName })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /No observations/ })).not.toBeInTheDocument()
   })
 
   it('shows an error and loads the queue on retry', async () => {
@@ -283,6 +284,7 @@ describe('Observation Review Queue', () => {
 
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByRole('heading', { name: 'Something went wrong' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: /No observations/ })).not.toBeInTheDocument()
     expect(getWorkspace).toHaveBeenCalledTimes(1)
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
 
@@ -307,7 +309,54 @@ describe('Observation Review Queue', () => {
 
     const table = await screen.findByRole('table', { name: tableName })
     expect(screen.getByRole('tab', { name: /^All\s*0$/, selected: true })).toBeVisible()
-    expect(within(table).getByRole('heading', { name: 'No observations match these filters' })).toBeVisible()
+    expect(within(table).getByRole('heading', { name: 'No observations available in your current workspace' })).toBeVisible()
+    expect(observationCells(table)).toHaveLength(0)
+  })
+
+  it('does not count or display records outside the current estate and division pair', async () => {
+    const original = workspace.observations.find(({ id }) => id === 'OBS-005')!
+    const otherEstate = { id: 'EST-OTHER', name: 'Other Estate' }
+    renderQueue({
+      entry: `${queuePath}?status=resubmitted&q=OBS-005`,
+      getWorkspace: async () => ({
+        ...workspace,
+        estates: [...workspace.estates, otherEstate],
+        observations: [{ ...original, estate: otherEstate }],
+      }),
+    })
+
+    const table = await screen.findByRole('table', { name: tableName })
+    expect(within(table).getByRole('heading', { name: 'No observations available in your current workspace' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: /^Resubmitted\s*0$/, selected: true })).toBeVisible()
+    expect(observationCells(table)).toHaveLength(0)
+  })
+
+  it('treats an authorized workspace with only archived observations as empty for review', async () => {
+    renderQueue({
+      getWorkspace: async () => ({
+        ...workspace,
+        observations: [{ ...workspace.observations[0], archivedAt: '2026-10-20T09:00:00+05:30' }],
+      }),
+    })
+
+    const table = await screen.findByRole('table', { name: tableName })
+    expect(within(table).getByRole('heading', { name: 'No observations available in your current workspace' })).toBeVisible()
+    expect(screen.getByText(/1 in Observation History/)).toBeVisible()
+    expect(observationCells(table)).toHaveLength(0)
+  })
+
+  it.each(['', '&q=OBS-999&division=DIV-005'])('identifies an empty status with query suffix "%s"', async (suffix) => {
+    renderQueue({
+      entry: `${queuePath}?status=resubmitted${suffix}`,
+      getWorkspace: async () => ({
+        ...workspace,
+        observations: workspace.observations.filter(({ reviewStatus }) => reviewStatus !== 'resubmitted'),
+      }),
+    })
+
+    const table = await screen.findByRole('table', { name: tableName })
+    expect(within(table).getByRole('heading', { name: 'No observations match the selected status' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: /^Resubmitted\s*0$/, selected: true })).toBeVisible()
     expect(observationCells(table)).toHaveLength(0)
   })
 
