@@ -1,21 +1,27 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
-import { queueReturnState, readQueueNavigationState } from '@/features/review/dev/observationQueueNavigation'
+import { archivedObservationOrigin, observationNavigationState, queueReturnState } from '@/features/review/dev/observationQueueNavigation'
 import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
 const observationRoute = `${observationSegment}/:observationId`
 
+function observationParentBreadcrumb(search: string, state: unknown) {
+  return observationNavigationState(state) === archivedObservationOrigin
+    ? { label: 'Decision History', to: historyPath }
+    : { label: 'Observation Review', to: reviewPreviewPaths.queue(search), state: queueReturnState(state) }
+}
+
 function observationBreadcrumbs(compare: boolean): RouteHandle {
   return {
     breadcrumbs: ({ observationId }, search, state) => [
       { label: 'Review', to: dashboardPath },
-      { label: 'Observation Review', to: reviewPreviewPaths.queue(search), state: queueReturnState(state) },
+      observationParentBreadcrumb(search, state),
       ...(observationId ? [{
         label: observationId,
         to: compare ? reviewPreviewPaths.observation(observationId, search) : undefined,
-        state: compare ? readQueueNavigationState(state) : undefined,
+        state: compare ? observationNavigationState(state) : undefined,
       }] : []),
       ...(compare ? [{ label: 'Compare Versions' }] : []),
     ],
@@ -268,7 +274,7 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         handle: {
           breadcrumbs: (_params, search, state) => [
             { label: 'Review', to: dashboardPath },
-            { label: 'Observation Review', to: reviewPreviewPaths.queue(search), state: queueReturnState(state) },
+            observationParentBreadcrumb(search, state),
             { label: 'Evidence Viewer' },
           ],
         } satisfies RouteHandle,

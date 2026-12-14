@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { EvidenceViewer } from '@/features/capture'
 import { Card, EmptyState, PageHeader } from '@/shared/components'
-import { queueReturnState, readQueueNavigationState } from '../../dev/observationQueueNavigation'
+import { observationNavigationState, queueReturnState } from '../../dev/observationQueueNavigation'
 import { observationEvidencePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { matchesEvidenceObservation, resolveEvidenceRevision, revisionEvidence } from '../../domain/observationEvidence'
 import { scopedWorkspaceObservation } from '../../domain/rules'
@@ -89,7 +89,7 @@ function EvidenceFrame({ observationId, search, children }: { observationId?: st
         title={<span ref={title} tabIndex={-1}>Observation Evidence Viewer</span>}
         subtitle={observationId}
         back={observationId
-          ? { to: reviewPreviewPaths.observation(observationId, search), label: 'Back to observation review', state: readQueueNavigationState(state) }
+          ? { to: reviewPreviewPaths.observation(observationId, search), label: 'Back to observation review', state: observationNavigationState(state) }
           : { to: reviewPreviewPaths.queue(search), label: 'Back to Queue', state: queueReturnState(state) }}
       />
       {children}

@@ -44,6 +44,18 @@ export function scopedWorkspaceObservation({ observations, estates, divisions }:
   return observation
 }
 
+export function scopedObservationQueue(workspace: ReviewWorkspace) {
+  const active = []
+  const archived = []
+  for (const observation of workspace.observations) {
+    if (!observation || !scopedWorkspaceObservation(workspace, observation.id)) continue
+    // Membership uses the recorded marker. Date validation is for display only.
+    if (observation.archivedAt) archived.push(observation)
+    else active.push(observation)
+  }
+  return { active, archived }
+}
+
 export function scopedDivisionOperations({ estates, divisions, divisionQuarantines }: ReviewWorkspace) {
   const scopedDivisions = divisions.filter(({ id, estateId }) =>
     typeof id === 'string' && !!id.trim() && typeof estateId === 'string' && !!estateId.trim()

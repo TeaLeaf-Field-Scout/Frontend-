@@ -18,12 +18,12 @@ import { pageCount, paginate } from '@/shared/utilities/pagination'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
 import { defaultQueueFilters, observationQueueSearch, readObservationQueueContext, type ObservationQueueContext } from '../../dev/observationQueueContext'
 import { ObservationQueueNavigationContext, readQueueNavigationState } from '../../dev/observationQueueNavigation'
-import { observationLinkPath } from '../../dev/reviewPreviewPaths'
+import { historyPath, observationLinkPath } from '../../dev/reviewPreviewPaths'
 
 /** Review Queue sections in lifecycle order (Correction Requested, which waits for the worker, follows them). */
 const TAB_ORDER: readonly ReviewStatus[] = ['submitted', 'in_review', 'verified', 'flagged', 'referred', 'resubmitted', 'decision', 'correction_requested']
 
-import { countBy, scopedWorkspaceObservation } from '../../domain/rules'
+import { countBy, scopedObservationQueue } from '../../domain/rules'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { reviewPaths } from '../components/format'
 import { IdLink, Person } from '../components/parts'
@@ -46,13 +46,11 @@ export function ReviewQueuePage({ preview = false }: { preview?: boolean } = {})
   return (
     <QueryBoundary query={query} label="observation review">
       {(workspace) => {
-        const scopedObservations = workspace.observations.filter(({ id }) => scopedWorkspaceObservation(workspace, id) !== undefined)
-        // Finalised observations leave the queue 24 hours after their final decision (Observation History).
-        const availableObservations = scopedObservations.filter((item) => !item.archivedAt)
+        const { active, archived } = scopedObservationQueue(workspace)
         return (
           <Queue
-            observations={availableObservations}
-            archived={scopedObservations.length - availableObservations.length}
+            observations={active}
+            archived={archived.length}
             estateIds={workspace.estates.map((estate) => estate.id)}
             divisions={workspace.divisions}
             preview={preview}
@@ -150,7 +148,13 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
     <div className={styles.page}>
       <PageHeader
         title="Observation Review"
-        subtitle={`${observations.length} observations in ${estateIds.join(', ')}${archived ? ` · ${archived} in Observation History` : ''}${demo ? ' · demo data' : ''}`}
+        subtitle={<>
+          {`${observations.length} observations in ${estateIds.join(', ')}`}
+          {archived > 0 && <> · {preview
+            ? <IdLink to={historyPath}>{archived} in Observation History</IdLink>
+            : `${archived} in Observation History`}</>}
+          {demo && ' · demo data'}
+        </>}
       />
       <Tabs<ObservationQueueContext['tab']>
         label="Review status"

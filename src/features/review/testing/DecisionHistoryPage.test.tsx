@@ -202,3 +202,83 @@ it('shows an unavailable link when the exact scoped observation ID would change 
   expect(await screen.findByText(`${id} · unavailable`)).toBeVisible()
   expect(screen.queryByRole('link', { name: id })).not.toBeInTheDocument()
 })
+
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])('renders archive=%s and decisions=%s independently', async (hasArchive, hasDecisions) => {
+  const archived = { ...observation, archivedAt: hasArchive ? '2026-10-20' : null }
+  const active = { ...observation, id: 'OBS-ACTIVE', processEndedAt: '2026-10-21', archivedAt: '' }
+  const { unavailable, client } = renderHistory(async () => ({
+    ...projection,
+    observations: [archived, active],
+    decisions: hasDecisions ? [decision, { ...decision, id: 'SECOND-DECISION' }] : [],
+  }))
+
+  const archive = within(await screen.findByRole('table', { name: 'Archived observations' }))
+  const decisions = within(screen.getByRole('table', { name: 'Recorded observation decisions' }))
+  expect(archive.queryAllByRole('link', { name: observation.id })).toHaveLength(hasArchive ? 1 : 0)
+  expect(decisions.queryAllByRole('link', { name: observation.id })).toHaveLength(hasDecisions ? 2 : 0)
+  expect(archive.queryByText(active.id)).not.toBeInTheDocument()
+  expect(Boolean(archive.queryByText('No archived observations available'))).toBe(!hasArchive)
+  expect(Boolean(decisions.queryByText('No decision history available'))).toBe(!hasDecisions)
+  expect(unavailable).not.toHaveBeenCalled()
+  expect(client.getMutationCache().getAll()).toEqual([])
+})
+
+it('matches exact workspace pairs and withholds links for missing, ambiguous and unroutable IDs', async () => {
+  const archived = { ...observation, archivedAt: '2026-10-20' }
+  const withoutId: Partial<typeof archived> = { ...archived }
+  delete withoutId.id
+  const workspace = {
+    ...projection,
+    estates: [...projection.estates, otherEstate],
+    divisions: [...projection.divisions, { ...otherDivision, estateId: otherEstate.id }],
+    decisions: [],
+    observations: [
+      { ...archived, id: 'OBS-VALID' },
+      { ...archived, id: 'OBS-WRONG-PAIR', estate: otherEstate },
+      { ...archived, id: 'OBS-UNKNOWN-DIVISION', division: { ...otherDivision, id: 'DIV-UNKNOWN' } },
+      { ...archived, id: 'OBS-UNKNOWN-ESTATE', estate: { ...otherEstate, id: 'EST-UNKNOWN' } },
+      { ...archived, id: 'OBS-DUPLICATE' },
+      { ...archived, id: 'OBS-DUPLICATE', archivedAt: null, estate: otherEstate },
+      { ...archived, id: 'OBS%2F005' },
+      { ...archived, id: ' OBS-SPACED ' },
+      withoutId,
+    ],
+  } as ReviewWorkspace
+  renderHistory(async () => workspace)
+
+  const archive = within(await screen.findByRole('table', { name: 'Archived observations' }))
+  expect(archive.getAllByRole('link').map((link) => link.textContent)).toEqual(['OBS-VALID'])
+  expect(archive.getByText('OBS%2F005 · unavailable')).toBeVisible()
+  expect(archive.getByText(/OBS-SPACED.*unavailable/)).toBeVisible()
+  expect(archive.getByText('Observation ID unavailable')).toBeVisible()
+  expect(archive.queryByText(/WRONG-PAIR|UNKNOWN-|DUPLICATE/)).not.toBeInTheDocument()
+})
+
+it('sorts recorded archive dates and presents invalid markers neutrally without changing membership or source data', async () => {
+  const observations = [
+    { ...observation, id: 'OBS-C', archivedAt: '2026-10-20' },
+    { ...observation, id: 'OBS-Y', archivedAt: ' ' },
+    { ...observation, id: 'OBS-B', archivedAt: '2026-10-20T10:00:00+05:30' },
+    { ...observation, id: 'OBS-D', archivedAt: '2026-10-20' },
+    { ...observation, id: 'OBS-X', archivedAt: '2026-02-30' },
+    { ...observation, id: 'OBS-A', archivedAt: '2026-10-20T04:30:00Z' },
+    { ...observation, id: 'OBS-NO-MARKER', archivedAt: undefined },
+  ]
+  const before = structuredClone(observations)
+  renderHistory(async () => ({ ...projection, decisions: [], observations: observations as ReviewWorkspace['observations'] }))
+
+  const table = await screen.findByRole('table', { name: 'Archived observations' })
+  expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'OBS-A', 'OBS-B', 'OBS-C', 'OBS-D', 'OBS-X', 'OBS-Y',
+  ])
+  expect(within(table).getAllByText('20 Oct 2026 · 10:00')).toHaveLength(2)
+  expect(within(table).getAllByText('20 Oct 2026')).toHaveLength(2)
+  expect(within(table).getAllByText('Not recorded')).toHaveLength(2)
+  expect(screen.getByText('No decision history available')).toBeVisible()
+  expect(observations).toEqual(before)
+})

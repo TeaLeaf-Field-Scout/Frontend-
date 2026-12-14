@@ -26,3 +26,9 @@ export function queueReturnState(state: unknown): QueueNavigationState | undefin
   const queue = readQueueNavigationState(state)
   return queue && { observationQueueEntry: queue.observationQueueEntry, returnToObservationQueue: true }
 }
+
+export const archivedObservationOrigin = 'observation-history'
+
+export function observationNavigationState(state: unknown) {
+  return state === archivedObservationOrigin ? archivedObservationOrigin : readQueueNavigationState(state)
+}
