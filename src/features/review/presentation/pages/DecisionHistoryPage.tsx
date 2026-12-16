@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
 import { archivedObservationOrigin } from '../../dev/observationQueueNavigation'
 import { dashboardPath, observationLinkPath } from '../../dev/reviewPreviewPaths'
@@ -8,13 +9,14 @@ import { IdLink } from '../components/parts'
 import styles from '../components/review.module.css'
 import { useReviewWorkspace } from '../services/queries'
 
-export function DecisionHistoryPage() {
+export function DecisionHistoryPage({ additionalSection }: { additionalSection?: ReactNode } = {}) {
   const query = useReviewWorkspace()
 
   return (
     <div className={styles.page}>
       <PageHeader title="Decision History" back={{ to: dashboardPath, label: 'Back to Dashboard' }}
         subtitle="Archived observations and selected decisions recorded in this fixture workspace." />
+      {additionalSection}
       <QueryBoundary query={query} label="decision history">
         {(workspace) => {
           const { archived } = scopedObservationQueue(workspace)

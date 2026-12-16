@@ -14,6 +14,8 @@
 }
 
 .filters {
+  position: relative;
+  z-index: 1;
   gap: 10px;
   margin-bottom: 16px;
 }

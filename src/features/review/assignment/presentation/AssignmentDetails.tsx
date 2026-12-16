@@ -63,12 +63,16 @@ function TaskRequirements({ requirements }: { requirements?: TaskRequirementSumm
   )
 }
 
-export function AssignmentDetails({ fixture, assignmentId }: { fixture: AssignmentReadFixture; assignmentId: string }) {
-  const detail = assignmentDetails(fixture, assignmentId)
+export function AssignmentDetails({ fixture, assignmentId, back }: {
+  fixture: AssignmentReadFixture
+  assignmentId?: string
+  back?: { to: string; label: string }
+}) {
+  const detail = assignmentId === undefined ? null : assignmentDetails(fixture, assignmentId)
   if (!detail) {
     return (
       <div className={styles.page}>
-        <PageHeader title="Assignment Details" actions={<DemoDataBadge />} />
+        <PageHeader title="Assignment Details" actions={<DemoDataBadge />} back={back} />
         <EmptyState title="Assignment unavailable" message="This assignment could not be uniquely resolved in the demo scope." />
       </div>
     )
@@ -86,7 +90,7 @@ export function AssignmentDetails({ fixture, assignmentId }: { fixture: Assignme
   return (
     <div className={styles.page}>
       <PageHeader title={`${record.id} · ${record.title}`} subtitle={record.kind === 'summary' ? 'Summary record' : undefined}
-        actions={<DemoDataBadge />} />
+        actions={<DemoDataBadge />} back={back} />
       <Card title="Assignment details">
         <DescriptionList columns={2} items={[
           { label: 'Assignment ID', value: record.id },

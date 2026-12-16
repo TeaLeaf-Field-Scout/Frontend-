@@ -106,7 +106,7 @@ test('loads Details directly and after refresh, then uses the Compare and Queue 
   await expect(breadcrumb.getByText('OBS-005')).toHaveAttribute('aria-current', 'page')
   const sidebar = page.getByRole('navigation', { name: 'Main' })
   await expect(sidebar.getByRole('link')).toHaveText([
-    'Dashboard', 'Observation Review', 'Corrections', 'Expert Referrals', 'Quarantine', 'Decision History',
+    'Dashboard', 'Fieldwork Assignments', 'Observation Review', 'Corrections', 'Expert Referrals', 'Quarantine', 'Decision History',
   ])
   const queueLink = sidebar.getByRole('link', { name: 'Observation Review' })
   await expect(queueLink).toHaveClass(/active/)
@@ -257,7 +257,7 @@ test('links the Dashboard and Queue observations while deferring unrelated desti
   await page.goto(appURL(`${queue}/dashboard`))
   const oldest = page.getByRole('table', { name: 'Oldest awaiting review' })
   await expect(oldest.getByRole('link', { name: 'OBS-022', exact: true })).toHaveAttribute('href', `${queue}/observations/OBS-022`)
-  await expect(page.getByRole('button', { name: 'Fieldwork Assignments' })).toBeDisabled()
+  await expect(page.getByRole('main').getByRole('link', { name: 'Fieldwork Assignments' })).toHaveAttribute('href', `${queue}/assignments`)
   await expect(page.getByRole('link', { name: /Open corrections/ })).toHaveAttribute('href', `${queue}/corrections`)
   await expect(page.getByRole('link', { name: /Active referrals/ })).toHaveAttribute('href', `${queue}/referrals`)
   await expect(page.getByRole('link', { name: /QUA-002 released, pending ingest/ })).toHaveAttribute('href', `${queue}/quarantine`)

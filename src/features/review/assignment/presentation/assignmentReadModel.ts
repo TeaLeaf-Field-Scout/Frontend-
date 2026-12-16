@@ -33,7 +33,7 @@ export function recordedDateTime(timestamp: number | null): string {
   return timestamp === null ? notRecorded : formatDateTime(new Date(timestamp).toISOString())
 }
 
-function scopedIdentityIndex(fixture: AssignmentReadFixture) {
+export function scopedAssignmentIdentityIndex(fixture: AssignmentReadFixture) {
   const index = new Map<string, AssignmentReadRecord | null>()
   for (const row of scopedAssignmentRecords(fixture)) {
     index.set(row.id, index.has(row.id) ? null : row)
@@ -42,7 +42,7 @@ function scopedIdentityIndex(fixture: AssignmentReadFixture) {
 }
 
 export function assignmentDetails(fixture: AssignmentReadFixture, assignmentId: string) {
-  const index = scopedIdentityIndex(fixture)
+  const index = scopedAssignmentIdentityIndex(fixture)
   const record = index.get(assignmentId)
   if (!record) return null
 
@@ -57,7 +57,7 @@ export function assignmentDetails(fixture: AssignmentReadFixture, assignmentId: 
 }
 
 export function assignmentHistory(fixture: AssignmentReadFixture) {
-  return [...scopedIdentityIndex(fixture).values()]
+  return [...scopedAssignmentIdentityIndex(fixture).values()]
     .filter((row): row is AssignmentReadRecord => row?.status === 'completed')
     .map((record) => ({ record, completedAt: parseAssignmentTimestamp(record.completedAt) }))
     .sort((a, b) => {

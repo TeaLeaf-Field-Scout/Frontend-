@@ -33,12 +33,14 @@ function DashboardKpi({ to, children }: { to?: string; children: ReactNode }) {
 export function ReviewDashboardPage({
   queuePath = reviewPaths.queue,
   preview = false,
-}: { queuePath?: string; preview?: boolean } = {}) {
+  assignmentPath,
+}: { queuePath?: string; preview?: boolean; assignmentPath?: string } = {}) {
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Dashboard' }])
   const query = useReviewWorkspace()
   const now = useReviewClock()
   const navigate = useNavigate()
   const observationPath = preview ? reviewPreviewPaths.observation : reviewPaths.observation
+  const assignmentTo = preview ? assignmentPath : reviewPaths.assignments
 
   return (
     <QueryBoundary query={query} label="supervisor dashboard">
@@ -58,9 +60,9 @@ export function ReviewDashboardPage({
               subtitle={`${estateLabel} · ${observations.length} observations in your scope · ${formatLongDate(now)}`}
               actions={
                 <>
-                  {preview ? <Button variant="secondary" icon="download" disabled>Fieldwork Assignments</Button> : (
-                    <ButtonLink variant="secondary" icon="download" to={reviewPaths.assignments}>Fieldwork Assignments</ButtonLink>
-                  )}
+                  {assignmentTo
+                    ? <ButtonLink variant="secondary" icon="download" to={assignmentTo}>Fieldwork Assignments</ButtonLink>
+                    : <Button variant="secondary" icon="download" disabled>Fieldwork Assignments</Button>}
                   <ButtonLink icon="inbox" to={queuePath}>
                     Observation Review
                   </ButtonLink>

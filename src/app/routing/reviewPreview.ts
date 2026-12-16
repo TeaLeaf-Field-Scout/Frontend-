@@ -1,5 +1,6 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
+import { assignmentDetailSegment, assignmentDraftSegment, assignmentListPath, assignmentSegment } from '@/features/review/assignment/dev/assignmentPreviewPaths'
 import { archivedObservationOrigin, observationNavigationState, queueReturnState } from '@/features/review/dev/observationQueueNavigation'
 import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
@@ -51,6 +52,11 @@ export const reviewPreviewNavigation: RoleNavigation = {
           end: true,
         },
         {
+          label: 'Fieldwork Assignments',
+          to: assignmentListPath,
+          icon: 'clip',
+        },
+        {
           label: 'Observation Review',
           to: queuePath,
           icon: 'inbox',
@@ -96,6 +102,41 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
     },
     children: [
       {
+        path: assignmentSegment,
+        lazy: async () => ({
+          Component: (await import('@/features/review/assignment/dev/AssignmentPreviewPages')).AssignmentListPreview,
+        }),
+        handle: {
+          breadcrumbs: [{ label: 'Review', to: dashboardPath }, { label: 'Fieldwork Assignments' }],
+        } satisfies RouteHandle,
+      },
+      {
+        path: assignmentDraftSegment,
+        lazy: async () => {
+          const [{ AssignmentDraftPreviewPage }, { assignmentDraftBreadcrumbs }] = await Promise.all([
+            import('@/features/review/assignment/dev/AssignmentDraftPreviewPage'),
+            import('@/features/review/assignment/dev/assignmentPreviewContext'),
+          ])
+          return {
+            Component: AssignmentDraftPreviewPage,
+            handle: { breadcrumbs: (_params, search) => assignmentDraftBreadcrumbs(search) } satisfies RouteHandle,
+          }
+        },
+      },
+      {
+        path: assignmentDetailSegment,
+        lazy: async () => {
+          const [{ AssignmentDetailsPreview }, { assignmentDetailsBreadcrumbs }] = await Promise.all([
+            import('@/features/review/assignment/dev/AssignmentPreviewPages'),
+            import('@/features/review/assignment/dev/assignmentPreviewContext'),
+          ])
+          return {
+            Component: AssignmentDetailsPreview,
+            handle: { breadcrumbs: (_params, search) => assignmentDetailsBreadcrumbs(search) } satisfies RouteHandle,
+          }
+        },
+      },
+      {
         path: divisionQuarantineSegment,
         lazy: async () => {
           const { DivisionOperationalQuarantinePage } = await import('@/features/review/presentation/pages/DivisionOperationalQuarantinePage')
@@ -111,8 +152,8 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
       {
         path: historySegment,
         lazy: async () => {
-          const { DecisionHistoryPage } = await import('@/features/review/presentation/pages/DecisionHistoryPage')
-          return { Component: DecisionHistoryPage }
+          const { AssignmentDecisionHistoryPreview } = await import('@/features/review/assignment/dev/AssignmentPreviewPages')
+          return { Component: AssignmentDecisionHistoryPreview }
         },
         handle: {
           breadcrumbs: [
@@ -224,7 +265,9 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
             '@/features/review/presentation/pages/ReviewDashboardPage'
           )
           return {
-            Component: () => createElement<{ queuePath?: string; preview?: boolean }>(ReviewDashboardPage, { queuePath, preview: true }),
+            Component: () => createElement<{ queuePath?: string; preview?: boolean; assignmentPath?: string }>(
+              ReviewDashboardPage, { queuePath, preview: true, assignmentPath: assignmentListPath },
+            ),
           }
         },
         handle: {

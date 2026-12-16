@@ -13,6 +13,18 @@ export const assignmentStatuses = {
 export type AssignmentStatus = keyof typeof assignmentStatuses
 export type AssignmentType = 'inspection' | 'task'
 
+export interface AssignmentListFilters {
+  status: AssignmentStatus | 'all'
+  search: string
+  type: AssignmentType | ''
+  division: string
+  worker: string
+}
+
+export const defaultAssignmentListFilters: AssignmentListFilters = {
+  status: 'all', search: '', type: '', division: '', worker: '',
+}
+
 export interface EstateDivisionPair {
   estateId: string
   divisionId: string
