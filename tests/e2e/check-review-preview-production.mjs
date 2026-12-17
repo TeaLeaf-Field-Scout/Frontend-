@@ -21,12 +21,15 @@ const previewPaths = [
   '/dev/reviews/assignments',
   '/dev/reviews/assignments/ASG-M02-DEMO%2Fdrainage%3Aridge?from=history',
   '/dev/reviews/assignments/draft/new',
+  '/dev/reviews/assignments/draft/ASG-A06-DEMO%2Finspection%3Aridge/edit',
+  '/dev/reviews/assignments/draft/ASG-A06-DEMO%2Ftask%3Avalley/edit',
   '/dev/reviews/assignments/new',
   '/assignments',
   '/assignments/sample',
   '/assignments/new',
   '/assignments/draft/new',
   '/assignments/sample/edit',
+  '/assignments/draft/sample/edit',
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
   '/dev/reviews/observations/OBS-005/compare',
@@ -70,13 +73,16 @@ const previewMarkers = [
   'This assignment could not be uniquely resolved in the demo scope.',
   'View Assignment History',
   'Assignment Draft Preview',
+  'Assignment Draft Edit Preview',
+  'ASG-A06-DEMO/',
+  'Synthetic drainage draft recorded.',
   'Validate draft preview',
   'draft-demo-worker-alder',
   'Draft Demo Crossed Division',
 ]
 
 for (const relativePath of await readdir(outDir, { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|DraftPreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraftPreviewOptions/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join(outDir, relativePath), 'utf8')
   for (const marker of previewMarkers) {

@@ -37,6 +37,10 @@ export function showsAssignmentHistory(search: string): boolean {
 
 export const assignmentHistoryOrigin = '?from=history'
 
+export function assignmentDetailsSearch(search: string) {
+  return search === assignmentHistoryOrigin ? assignmentHistoryOrigin : assignmentFilterSearch(readAssignmentFilters(search))
+}
+
 export function assignmentListReturnPath(search: string) {
   return assignmentListPath + assignmentFilterSearch(readAssignmentFilters(search))
 }
@@ -62,5 +66,14 @@ export function assignmentDraftBreadcrumbs(search: string): BreadcrumbItem[] {
     { label: 'Review', to: dashboardPath },
     { label: 'Fieldwork Assignments', to: assignmentListReturnPath(search) },
     { label: 'Assignment Draft Preview' },
+  ]
+}
+
+export const assignmentDraftEditTitle = 'Assignment Draft Edit Preview'
+
+export function assignmentDraftEditBreadcrumbs(search: string): BreadcrumbItem[] {
+  return [
+    ...assignmentDetailsBreadcrumbs(search).slice(0, -1),
+    { label: assignmentDraftEditTitle },
   ]
 }

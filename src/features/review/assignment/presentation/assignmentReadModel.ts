@@ -17,6 +17,7 @@ export interface AssignmentReadRecord extends AssignmentListRecord {
   createdAt?: string | null
   acceptedAt?: string | null
   submittedAt?: string | null
+  taskCategoryId?: string | null
   taskRequirements?: TaskRequirementSummary | null
   inspectionRequirements?: readonly { section: string; fields: string }[] | null
   groupId?: string | null
@@ -28,6 +29,7 @@ export interface AssignmentReadFixture extends AssignmentListFixture {
 }
 
 export const notRecorded = 'Not recorded'
+export const assignmentUnavailableMessage = 'This assignment could not be uniquely resolved in the demo scope.'
 
 export function recordedDateTime(timestamp: number | null): string {
   return timestamp === null ? notRecorded : formatDateTime(new Date(timestamp).toISOString())

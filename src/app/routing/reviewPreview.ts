@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
-import { assignmentDetailSegment, assignmentDraftSegment, assignmentListPath, assignmentSegment } from '@/features/review/assignment/dev/assignmentPreviewPaths'
+import { assignmentDetailSegment, assignmentDraftEditSegment, assignmentDraftSegment, assignmentListPath, assignmentSegment } from '@/features/review/assignment/dev/assignmentPreviewPaths'
 import { archivedObservationOrigin, observationNavigationState, queueReturnState } from '@/features/review/dev/observationQueueNavigation'
 import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
@@ -120,6 +120,19 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
           return {
             Component: AssignmentDraftPreviewPage,
             handle: { breadcrumbs: (_params, search) => assignmentDraftBreadcrumbs(search) } satisfies RouteHandle,
+          }
+        },
+      },
+      {
+        path: assignmentDraftEditSegment,
+        lazy: async () => {
+          const [{ AssignmentDraftEditPreviewPage }, { assignmentDraftEditBreadcrumbs }] = await Promise.all([
+            import('@/features/review/assignment/dev/AssignmentDraftEditPreviewPage'),
+            import('@/features/review/assignment/dev/assignmentPreviewContext'),
+          ])
+          return {
+            Component: AssignmentDraftEditPreviewPage,
+            handle: { breadcrumbs: (_params, search) => assignmentDraftEditBreadcrumbs(search) } satisfies RouteHandle,
           }
         },
       },

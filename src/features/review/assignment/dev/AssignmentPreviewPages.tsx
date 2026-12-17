@@ -5,23 +5,15 @@ import { historyPath } from '../../dev/reviewPreviewPaths'
 import { IdLink } from '../../presentation/components/parts'
 import { DecisionHistoryPage } from '../../presentation/pages/DecisionHistoryPage'
 import { AssignmentDetails } from '../presentation/AssignmentDetails'
+import { assignmentDraftEditFields } from '../presentation/assignmentDraftEditModel'
 import { AssignmentHistory } from '../presentation/AssignmentHistory'
 import { AssignmentList } from '../presentation/AssignmentList'
 import type { AssignmentListFilters } from '../presentation/assignmentListModel'
 import { scopedAssignmentIdentityIndex, type AssignmentReadFixture } from '../presentation/assignmentReadModel'
-import { assignmentListFixture } from '../testing/assignmentListFixture'
-import { assignmentReadFixture } from '../testing/assignmentReadFixture'
-import { assignmentFilterSearch, assignmentHistoryOrigin, assignmentReturnLink, readAssignmentFilters, showsAssignmentHistory } from './assignmentPreviewContext'
-import { assignmentDetailPath, assignmentDraftPath, assignmentHistoryPath, readAssignmentRouteIdentity } from './assignmentPreviewPaths'
-
-// All three views share the fixtures' explicit estate/division pairs and the fixed clock.
-const assignmentWorkspace: AssignmentReadFixture = {
-  ...assignmentReadFixture,
-  scope: [...assignmentListFixture.scope, ...assignmentReadFixture.scope],
-  estates: [...assignmentListFixture.estates, ...assignmentReadFixture.estates],
-  divisions: [...assignmentListFixture.divisions, ...assignmentReadFixture.divisions],
-  assignments: [...assignmentListFixture.assignments, ...assignmentReadFixture.assignments],
-}
+import { assignmentDraftEditOptions } from './assignmentDraftPreviewOptions'
+import { assignmentDetailsSearch, assignmentFilterSearch, assignmentHistoryOrigin, assignmentReturnLink, readAssignmentFilters, showsAssignmentHistory } from './assignmentPreviewContext'
+import { assignmentDetailPath, assignmentDraftEditPath, assignmentDraftPath, assignmentHistoryPath, readAssignmentRouteIdentity } from './assignmentPreviewPaths'
+import { assignmentWorkspace } from './assignmentPreviewWorkspace'
 
 export function AssignmentListPreview({ fixture = assignmentWorkspace }: { fixture?: AssignmentReadFixture }) {
   const { search, key } = useLocation()
@@ -55,7 +47,13 @@ export function AssignmentListPreview({ fixture = assignmentWorkspace }: { fixtu
 
 export function AssignmentDetailsPreview({ fixture = assignmentWorkspace }: { fixture?: AssignmentReadFixture }) {
   const { pathname, search } = useLocation()
-  return <AssignmentDetails fixture={fixture} assignmentId={readAssignmentRouteIdentity(pathname)} back={assignmentReturnLink(search)} />
+  const options = assignmentDraftEditOptions(fixture.scope)
+  return <AssignmentDetails fixture={fixture} assignmentId={readAssignmentRouteIdentity(pathname)} back={assignmentReturnLink(search)}
+    renderActions={(record) => {
+      if (!assignmentDraftEditFields(record, options)) return null
+      const path = assignmentDraftEditPath(record.id)
+      return path && <ButtonLink to={path + assignmentDetailsSearch(search)}>Preview draft edits</ButtonLink>
+    }} />
 }
 
 export function AssignmentDecisionHistoryPreview() {

@@ -1,4 +1,5 @@
-import { assignmentDraftOptions } from '../presentation/assignmentDraftFormModel'
+import { assignmentDraftOptions, type AssignmentDraftOptionData } from '../presentation/assignmentDraftFormModel'
+import { pairKey, type EstateDivisionPair } from '../presentation/assignmentListModel'
 
 const ridge = { estateId: 'demo-hill', divisionId: 'ridge' }
 const nursery = { estateId: 'demo-hill', divisionId: 'nursery' }
@@ -9,7 +10,7 @@ const outside = { estateId: 'draft-demo-outside', divisionId: 'boundary' }
 
 // Explicit demonstration memberships. Assignment records and operational restrictions are
 // deliberately absent from this dataset.
-export const assignmentDraftPreviewOptions = assignmentDraftOptions({
+const optionData: AssignmentDraftOptionData = {
   scope: [ridge, nursery, valley, trial],
   estates: [
     { id: ridge.estateId, label: 'Hill Estate' },
@@ -27,4 +28,14 @@ export const assignmentDraftPreviewOptions = assignmentDraftOptions({
     { id: 'draft-demo-worker-sedge', label: 'Demo Worker Sedge', memberships: [valley] },
     { id: 'draft-demo-worker-outside', label: 'Demo Outside Worker', memberships: [crossed, outside] },
   ],
-})
+}
+
+export const assignmentDraftPreviewOptions = assignmentDraftOptions(optionData)
+
+export function assignmentDraftEditOptions(scope: readonly EstateDivisionPair[]) {
+  const recordPairs = new Set(scope.map(pairKey))
+  return assignmentDraftOptions({
+    ...optionData,
+    scope: optionData.scope.filter((pair) => recordPairs.has(pairKey(pair))),
+  })
+}

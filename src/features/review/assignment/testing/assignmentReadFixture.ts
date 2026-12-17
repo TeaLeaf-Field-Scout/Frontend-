@@ -17,6 +17,8 @@ export const detailFixtureIds = {
   cancelled: 'ASG-M02-DEMO/cancelled',
   crossed: 'ASG-M02-DEMO/crossed',
   outside: 'ASG-M02-DEMO/outside',
+  inspectionDraft: 'ASG-A06-DEMO/inspection:ridge',
+  taskDraft: 'ASG-A06-DEMO/task:valley',
 } as const
 
 export const assignmentReadFixture: AssignmentReadFixture = {
@@ -92,6 +94,21 @@ export const assignmentReadFixture: AssignmentReadFixture = {
     {
       ...outside, id: detailFixtureIds.outside, title: 'Out-of-scope work', status: 'completed', groupId,
       completedAt: '2026-12-15T06:00:00Z', activity: ['Out-of-scope activity'],
+    },
+    {
+      ...ridge, id: detailFixtureIds.inspectionDraft, title: 'Inspect upper ridge leaves', kind: 'full',
+      type: 'inspection', status: 'draft', priority: 'Medium', dueDate: '2026-12-21',
+      instructions: 'Inspect the upper ridge leaves and describe any symptoms.',
+      activity: ['Synthetic inspection draft recorded.'],
+    },
+    {
+      ...valley, id: detailFixtureIds.taskDraft, title: 'Check the lower valley drains', kind: 'full',
+      type: 'task', status: 'draft', priority: 'High', dueDate: '2026-12-22',
+      instructions: 'Check the lower valley drains and record the sections cleared.',
+      worker: { id: 'draft-demo-worker-sedge', name: 'Demo Worker Sedge' },
+      taskCategoryId: 'TPL-DRAIN',
+      taskRequirements: { inputs: [{ label: 'Sections cleared' }, { label: 'Blockage notes' }] },
+      activity: ['Synthetic drainage draft recorded.'],
     },
   ],
 }

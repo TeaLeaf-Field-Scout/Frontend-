@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { Badge, Card, DataTable, DemoDataBadge, DescriptionList, EmptyState, PageHeader } from '@/shared/components'
 import { AssignmentActivity } from './AssignmentActivity'
 import { assignmentStatuses, formatAssignmentDueDate, parseAssignmentTimestamp, type AssignmentStatus } from './assignmentListModel'
 import {
-  assignmentDetails, notRecorded, recordedDateTime, recordedDivision, recordedWorker,
+  assignmentDetails, assignmentUnavailableMessage, notRecorded, recordedDateTime, recordedDivision, recordedWorker,
   type AssignmentReadFixture, type AssignmentReadRecord, type TaskRequirementSummary,
 } from './assignmentReadModel'
 import styles from './AssignmentRead.module.css'
@@ -63,17 +64,18 @@ function TaskRequirements({ requirements }: { requirements?: TaskRequirementSumm
   )
 }
 
-export function AssignmentDetails({ fixture, assignmentId, back }: {
+export function AssignmentDetails({ fixture, assignmentId, back, renderActions }: {
   fixture: AssignmentReadFixture
   assignmentId?: string
   back?: { to: string; label: string }
+  renderActions?: (record: AssignmentReadRecord) => ReactNode
 }) {
   const detail = assignmentId === undefined ? null : assignmentDetails(fixture, assignmentId)
   if (!detail) {
     return (
       <div className={styles.page}>
         <PageHeader title="Assignment Details" actions={<DemoDataBadge />} back={back} />
-        <EmptyState title="Assignment unavailable" message="This assignment could not be uniquely resolved in the demo scope." />
+        <EmptyState title="Assignment unavailable" message={assignmentUnavailableMessage} />
       </div>
     )
   }
@@ -90,7 +92,7 @@ export function AssignmentDetails({ fixture, assignmentId, back }: {
   return (
     <div className={styles.page}>
       <PageHeader title={`${record.id} · ${record.title}`} subtitle={record.kind === 'summary' ? 'Summary record' : undefined}
-        actions={<DemoDataBadge />} back={back} />
+        actions={<><DemoDataBadge />{renderActions?.(record)}</>} back={back} />
       <Card title="Assignment details">
         <DescriptionList columns={2} items={[
           { label: 'Assignment ID', value: record.id },

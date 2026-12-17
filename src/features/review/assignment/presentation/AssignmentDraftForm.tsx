@@ -8,16 +8,17 @@ import {
 } from './assignmentDraftFormModel'
 import styles from './AssignmentDraftForm.module.css'
 
-interface AssignmentDraftFormProps {
+type AssignmentDraftFormProps = {
   options: AssignmentDraftOptions
   returnPath: string
-}
+} & ({ mode?: 'create'; initialFields?: never } | { mode: 'edit'; initialFields: AssignmentDraftFields })
 
-export function AssignmentDraftForm({ options, returnPath }: AssignmentDraftFormProps) {
-  const [fields, setFields] = useState(initialDraftFields)
+export function AssignmentDraftForm({ options, returnPath, mode = 'create', initialFields = initialDraftFields }: AssignmentDraftFormProps) {
+  const editing = mode === 'edit'
+  const [fields, setFields] = useState(initialFields)
   const [validation, setValidation] = useState<{ firstInvalid?: string }>()
   const form = useRef<HTMLFormElement>(null)
-  const nextInputKey = useRef(0)
+  const nextInputKey = useRef(initialFields.inputs.reduce((next, { key }) => Math.max(next, key + 1), 0))
   const inputErrorId = useId()
   const errors = validation?.firstInvalid ? validateAssignmentDraft(fields, options) : {}
   const { estate, division } = selectedDraftScope(options, fields)
@@ -62,10 +63,10 @@ export function AssignmentDraftForm({ options, returnPath }: AssignmentDraftForm
       <Card title="Assignment details">
         <div className={styles.fields}>
           <div className={styles.grid}>
-            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type}
+            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type} disabled={editing}
               onChange={(event) => update({ type: event.target.value, category: '', inputs: [], title: '', instructions: '' })} />
             {fields.type === 'task' && <SelectField name="category" label="Task category" required options={taskCategories}
-              placeholder="Select a task category" value={fields.category} error={errors.category}
+              placeholder="Select a task category" value={fields.category} error={errors.category} disabled={editing}
               onChange={(event) => chooseCategory(event.target.value)} />}
           </div>
           <TextField name="title" label="Title" required value={fields.title} error={errors.title}
@@ -134,7 +135,9 @@ export function AssignmentDraftForm({ options, returnPath }: AssignmentDraftForm
       )}
       <div className={styles.actions}>
         <Button type="submit">Validate draft preview</Button>
-        <ButtonLink to={returnPath} variant="secondary">Return to Assignment List</ButtonLink>
+        <ButtonLink to={returnPath} variant="secondary">
+          {editing ? 'Discard changes and return to Assignment Details' : 'Return to Assignment List'}
+        </ButtonLink>
       </div>
       <div role="status">
         {validation && !validation.firstInvalid && 'Preview validation passed. This form is temporary.'}
