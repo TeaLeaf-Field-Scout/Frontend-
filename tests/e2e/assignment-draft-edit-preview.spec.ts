@@ -125,6 +125,7 @@ test('masks excluded and missing records while identifying a resolved incomplete
   const incompleteId = 'DEMO-FIELDWORK:RIDGE-DRAFT'
   await page.goto(appURL(details(incompleteId)))
   await expect(page.getByRole('heading', { name: /Inspect ridge drains/ })).toBeVisible()
+  await expect(page.getByText(/Draft edit preview unavailable: required recorded draft details/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Preview draft edits' })).toHaveCount(0)
   await page.goto(appURL(edit(incompleteId)))
   await expect(page.getByText('Draft data incomplete')).toBeVisible()
@@ -168,3 +169,16 @@ test('keeps create, edit and opaque Details paths distinct and masks an ambiguou
   await expect(page).toHaveURL(appURL(`${draft}/%ZZ/edit`))
   await expect(page.getByText('Assignment unavailable')).toBeVisible()
 })
+
+for (const width of [320, 1280]) {
+  test('FM-B03 explains incomplete recorded Draft at ' + width + 'px', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(appURL(details('DEMO-FIELDWORK:RIDGE-DRAFT')))
+    await expect(page.getByRole('heading', { name: /Inspect ridge drains/ })).toBeVisible()
+    await expect(page.getByText(/Draft edit preview unavailable: required recorded draft details/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Preview draft edits' })).toHaveCount(0)
+    await page.evaluate(() => document.fonts.ready)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: testInfo.outputPath('incomplete-draft.png'), fullPage: true })
+  })
+}

@@ -16,7 +16,7 @@ export function ExpertDiagnosisPage() {
   const back = { to: reviewPreviewPaths.referrals(search), label: 'Back to Expert Referrals' }
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.referralContent}`}>
       <QueryBoundary query={query} label="expert diagnosis">
         {(workspace) => {
           const referral = resolvePreviewReferral(scopedReferrals(workspace), referralId)

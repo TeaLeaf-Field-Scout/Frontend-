@@ -1,5 +1,5 @@
-import { Button, Card, DataTable, EmptyState, KpiCard, PageHeader, type KpiTone } from '@/shared/components'
-import { resolvePreviewQuarantineRecord, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { Button, ButtonLink, Card, DataTable, EmptyState, KpiCard, PageHeader, type KpiTone } from '@/shared/components'
+import { divisionQuarantinePath, resolvePreviewQuarantineRecord, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { QUARANTINE_STATE_LABEL, type QuarantineState } from '../../domain/models'
 import { scopedIngestionQuarantine } from '../../domain/rules'
 import { QuarantineBadge, QueryBoundary } from '../components/badges'
@@ -21,7 +21,8 @@ export function QuarantineQueuePage() {
   return (
     <div className={styles.page}>
       <PageHeader title="Ingestion Quarantine Queue" subtitle="Recorded intake and decision states for quarantined offline items."
-        actions={<Button variant="secondary" icon="refresh" onClick={() => void query.refetch()} loading={query.isFetching}>Refresh</Button>} />
+        actions={<><ButtonLink variant="secondary" to={divisionQuarantinePath}>Operational quarantine</ButtonLink>
+          <Button variant="secondary" icon="refresh" onClick={() => void query.refetch()} loading={query.isFetching}>Refresh</Button></>} />
       <QueryBoundary query={query} label="ingestion quarantine queue">
         {(workspace) => {
           const records = scopedIngestionQuarantine(workspace)

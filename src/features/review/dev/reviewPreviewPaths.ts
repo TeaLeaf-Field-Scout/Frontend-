@@ -89,9 +89,39 @@ export function isPreviewRecordId(id: unknown): id is string {
   return typeof id === 'string' && !!id && id === id.trim() && id !== '.' && id !== '..' && !/[/\\%\p{Surrogate}]/u.test(id)
 }
 
-function referralSearch(search: string): string {
-  const sent = new URLSearchParams(search).get('sent')
-  return isPreviewRecordId(sent) ? `?${new URLSearchParams({ sent })}` : ''
+export function readReferralContext(search: string) {
+  const fields = new Map<string, string | undefined>()
+  for (const field of search.replace(/^\?/, '').split('&')) {
+    const separator = field.indexOf('=')
+    const rawKey = separator === -1 ? field : field.slice(0, separator)
+    let key: string
+    try {
+      key = decodeURIComponent(rawKey.replaceAll('+', ' '))
+    } catch {
+      continue
+    }
+    if (key !== 'sent' && key !== 'selected') continue
+    let value: string | undefined
+    if (!fields.has(key) && separator !== -1) {
+      try {
+        const decoded = decodeURIComponent(field.slice(separator + 1).replaceAll('+', ' '))
+        if (isPreviewRecordId(decoded)) value = decoded
+      } catch {
+        // An invalid encoding cannot select a recorded referral.
+      }
+    }
+    fields.set(key, value)
+  }
+  return { sent: fields.get('sent'), selected: fields.get('selected') }
+}
+
+export function referralSearch(search: string, selected?: string): string {
+  const context = readReferralContext(search)
+  const params = new URLSearchParams()
+  if (context.sent) params.set('sent', context.sent)
+  const selection = selected ?? context.selected
+  if (isPreviewRecordId(selection)) params.set('selected', selection)
+  return params.size ? `?${params}` : ''
 }
 
 function correctionStatus(search: string): string {

@@ -72,6 +72,7 @@ for (const width of [320, 1280]) {
 
     const detailsHeading = page.getByRole('heading', { name: `${task} · Clear the ridge drainage channels` })
     await expect(detailsHeading).toBeVisible()
+    await expect(page.getByText(/Illustrative lifecycle stages/)).toBeVisible()
     await expect(page.getByRole('list', { name: 'Recorded assignment activity' })).toContainText('Demo worker submitted the task record.')
     await expect(page.getByRole('link', { name: 'Back to Fieldwork Assignments' })).toHaveAttribute('href', filteredList)
     const detailsNav = await openSidebar(page, mobile)

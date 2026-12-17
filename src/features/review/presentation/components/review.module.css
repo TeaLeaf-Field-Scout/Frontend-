@@ -9,6 +9,10 @@
   min-width: 0;
 }
 
+.referralContent {
+  overflow-wrap: anywhere;
+}
+
 /* REV-01 KPI row: five cards. */
 .kpiRow {
   display: grid;
@@ -165,6 +169,10 @@
 }
 
 .linkButton {
+  inline-size: max-content;
+  max-inline-size: 20ch;
+  overflow-wrap: anywhere;
+  text-align: start;
   padding: 0;
   border: 0;
   background: none;

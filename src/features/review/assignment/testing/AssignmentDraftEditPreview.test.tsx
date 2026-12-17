@@ -124,6 +124,7 @@ describe('draft edit preview', () => {
     await user.click(screen.getByRole('link', { name: 'Back to Assignment Details' }))
     expect(screen.getByRole('heading', { name: new RegExp(task.title) })).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Preview draft edits' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Draft edit preview unavailable: required recorded draft details/)).toBeVisible()
   })
 
   it('changes only local state, clears the worker on incompatible location changes, and resets across routes and remounts', async () => {

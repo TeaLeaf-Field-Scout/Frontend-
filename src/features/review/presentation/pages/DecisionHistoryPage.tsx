@@ -64,7 +64,7 @@ export function DecisionHistoryPage({ additionalSection }: { additionalSection?:
                     {
                       id: 'observation', header: 'Observation', cell: ({ observation }) => {
                         const path = observationLinkPath(observation.id)
-                        return path ? <IdLink to={path}>{observation.id}</IdLink> : `${observation.id} · unavailable`
+                        return path ? <IdLink to={path} state={archivedObservationOrigin}>{observation.id}</IdLink> : `${observation.id} · unavailable`
                       },
                     },
                     { id: 'division', header: 'Division', cell: ({ observation }) => observation.division.name || observation.division.id },
