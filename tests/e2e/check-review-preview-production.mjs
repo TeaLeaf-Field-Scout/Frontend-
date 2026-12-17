@@ -105,20 +105,26 @@ try {
   await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
 
   await page.goto(`${url}#/home`)
-  await expect(page.getByRole('heading', { name: 'TeaLeaf Field Scout', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
+  await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
   const navigation = page.getByRole('navigation', { name: 'Main' })
-  await expect(navigation.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page')
+  const homeNavigation = navigation.getByRole('link', { name: 'Home', exact: true })
   const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Fieldwork Assignments|Observation Review|Corrections|Expert Referrals|Quarantine|Division Operational Quarantine|Decision History)$/ })
-  await expect(reviewNavigation).toHaveCount(0)
 
   for (const path of previewPaths) {
     await page.goto(`${url}#${path}`)
     await expect(page).toHaveURL(`${url}#${path}`)
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+    await expect(homeNavigation).toBeVisible()
+    await expect(homeNavigation).toHaveAttribute('href', '#/home')
+    await expect(homeNavigation).not.toHaveAttribute('aria-current', 'page')
     await expect(reviewNavigation).toHaveCount(0)
     console.log(`Production hash fallback verified for ${path}`)
   }
-  console.log('Production login redirect and Home verified in Chromium.')
+  await page.getByRole('link', { name: 'Go home', exact: true }).click()
+  await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
+  await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
+  console.log('Production Login, guarded Home redirect and all 27 fallbacks verified in Chromium.')
 } finally {
   await browser?.close()
   await server.close()

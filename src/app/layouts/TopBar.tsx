@@ -122,12 +122,12 @@ function ProfileMenu({ account }: { account: AccountMenu }) {
       {open && (
         <div id={menuId} className={styles.menu}>
           <ul className={styles.menuList}>
-            <li>
+            {profileTo && <li>
               <Link to={profileTo} className={styles.menuItem} onClick={() => setOpen(false)}>
                 <Icon name="user" size={16} />
                 My Profile
               </Link>
-            </li>
+            </li>}
             <li>
               <button type="button" className={`${styles.menuItem} ${styles.menuDanger}`} onClick={onSignOut}>
                 <Icon name="logout" size={16} />

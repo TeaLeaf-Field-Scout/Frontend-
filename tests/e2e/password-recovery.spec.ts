@@ -3,6 +3,13 @@ import { registerTestServer } from './fixtures.ts'
 
 const appURL = registerTestServer(test)
 
+test('opens password recovery from login with the keyboard', async ({ page }) => {
+  await page.goto(appURL('/login'))
+  await page.getByRole('link', { name: 'Forgot password?' }).press('Enter')
+  await expect(page).toHaveURL(/\/forgot-password$/)
+  await expect(page.getByRole('heading', { name: 'Forgot Password?' })).toBeVisible()
+})
+
 for (const width of [390, 1440]) {
   test(`renders the Forgot Password card and background at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
