@@ -19,6 +19,7 @@ export const observationSegment = 'observations'
 export const observationPath = `${queuePath}/${observationSegment}`
 const observationLinkRoutes = [{ path: `${observationPath}/:observationId` }]
 const observationEvidenceRoutes = [{ path: `${observationPath}/:observationId/evidence` }]
+const correctionLinkRoutes = [{ path: `${correctionQueuePath}/:correctionId` }]
 
 function queueSearch(search: string) {
   return observationQueueSearch(readObservationQueueContext(search))
@@ -50,6 +51,13 @@ export function observationEvidencePath(observationId: string, revisionId: strin
 
 function correction(id: string): string {
   return `${correctionQueuePath}/${encodeURIComponent(id)}`
+}
+
+export function correctionLinkPath(id: string, search = '') {
+  if (id === '.' || id === '..' || /\p{Surrogate}/u.test(id)) return undefined
+  const path = correction(id)
+  return matchRoutes(correctionLinkRoutes, path)?.[0].params.correctionId === id
+    ? `${path}${correctionStatus(search)}` : undefined
 }
 
 export const reviewPreviewPaths = {
