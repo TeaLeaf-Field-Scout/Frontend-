@@ -4,9 +4,13 @@ import { WEB_ROLES } from '@/shared/types'
 import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
 import { passwordRecovery, signIn } from '../composition/identity'
+import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
-import { reviewPreviewRoutes } from './reviewPreview'
+import {
+  reviewPreviewNavigation,
+  reviewPreviewRoutes,
+} from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
 import { RequireRole } from './sessionGuards'
 
@@ -40,16 +44,25 @@ function appRoutes(): RouteObject[] {
       ],
     },
     ...createAnalyticsRoutes(),
+    // Keep the existing read-only fixture workspace and its navigation isolated.
+    ...(import.meta.env.DEV ? [
+      {
+        element: <AppLayout navigation={reviewPreviewNavigation} />,
+        children: reviewPreviewRoutes,
+      },
+    ] : []),
     {
       element: <SessionShell />,
       children: [
         {
           path: SIGNED_IN_HOME,
           element: <RequireRole roles={WEB_ROLES}><HomePage /></RequireRole>,
-          handle: { breadcrumbs: [{ label: 'Home' }] } satisfies RouteHandle,
+          handle: {
+            breadcrumbs: [{ label: 'Home' }],
+          } satisfies RouteHandle,
         },
-        // The read-only fixture preview is available only in development.
-        ...(import.meta.env.DEV ? reviewPreviewRoutes : []),
+
+        // Page not found
         {
           path: '*',
           element: (

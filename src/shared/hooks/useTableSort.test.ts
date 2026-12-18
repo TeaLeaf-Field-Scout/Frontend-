@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { useTableSort } from './useTableSort'
+import { sortTableRows, useTableSort } from './useTableSort'
 
 const rows = [
   { id: 'USR-010', name: 'beta', count: 3 },
@@ -37,5 +37,17 @@ describe('useTableSort', () => {
     const { result } = renderHook(() => useTableSort(rows, values))
     act(() => result.current.onSort('missing'))
     expect(result.current.rows).toBe(rows)
+  })
+
+  it('keeps equal keys in source order in both directions without mutating frozen rows', () => {
+    const first = Object.freeze({ id: 'first', count: 20 })
+    const second = Object.freeze({ id: 'second', count: 20 })
+    const third = Object.freeze({ id: 'third', count: 2 })
+    const frozen = Object.freeze([first, second, third])
+    const fields = { count: (row: (typeof frozen)[number]) => row.count }
+
+    expect(sortTableRows(frozen, fields, { columnId: 'count', direction: 'ascending' })).toEqual([third, first, second])
+    expect(sortTableRows(frozen, fields, { columnId: 'count', direction: 'descending' })).toEqual([first, second, third])
+    expect(frozen).toEqual([first, second, third])
   })
 })
