@@ -17,4 +17,9 @@ export interface Session {
   signedInAt: string
 }
 
+/** An opaque reference to a pending second factor issued by the authentication service. */
+export interface MfaChallenge {
+  challengeId: string
+}
+
 export type SignInResult = { status: 'signed_in'; session: Session }
