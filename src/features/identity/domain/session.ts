@@ -1,5 +1,10 @@
 import type { DataSource, UserId, WebRole } from '@/shared/types'
 
+/** A restricted session in which an Administrator must enrol an authenticator app. */
+export interface MfaEnrollmentSession {
+  enrollmentId: string
+}
+
 export const INVALID_CREDENTIALS = 'INVALID_CREDENTIALS'
 
 export interface Session {
