@@ -1,1 +1,2 @@
-export { FixtureCasesAdapter } from './infrastructure/fixtureCasesAdapter'
+export { FixtureCasesAdapter, createFixtureCasesAdapter } from './infrastructure/fixtureCasesAdapter'
+

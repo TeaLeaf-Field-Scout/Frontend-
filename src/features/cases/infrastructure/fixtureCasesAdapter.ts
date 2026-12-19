@@ -1,4 +1,5 @@
 import type { CaseId, DiseaseId, ReferralId, UserId } from '@/shared/types'
+
 import type {
   CaseRecord,
   CasesWorkspace,
@@ -8,97 +9,70 @@ import type {
   RecordCaseDiagnosisInput,
   SaveCatalogDraftInput,
   SendAiAdvisoryPromptInput,
+  CaseDecisionMeta,
 } from '../domain/models'
-import type { AiAdvisoryResponse, CaseExportKind, CasesPort } from '../application/ports'
-import { readFixtureCasesWorkspace, writeFixtureCasesWorkspace } from './fixtureCasesPersistence'
+
+import type {
+  AiAdvisoryResponse,
+  CaseExportKind,
+  CasesPort,
+} from '../application/ports'
+
+import {
+  readFixtureCasesWorkspace,
+  writeFixtureCasesWorkspace,
+} from './fixtureCasesPersistence'
+
+import { createInitialCasesWorkspace } from './fixtureCasesSeed'
 
 const CURRENT_USER = 'USR-005' as UserId
 
-function calculateKpis(workspace: CasesWorkspace): CasesWorkspace['kpi'] {
-  return {
-    totalCases: workspace.cases.length,
-    pendingLinkCount: workspace.pendingReferrals.filter((item) => item.status === 'pending_case_link').length,
-    awaitingDiagnosisCount: workspace.cases.filter((item) => item.status === 'awaiting_diagnosis').length,
-    diagnosedCount: workspace.cases.filter((item) => item.status === 'diagnosed').length,
-    closedCount: workspace.cases.filter((item) => item.status === 'closed').length,
+const ALLOWED_ESTATES = new Set(['EST-001', 'EST-002'])
+
+function assertEstateScope(estateId: string): void {
+  if (!ALLOWED_ESTATES.has(estateId)) {
+    throw new Error(`Estate access denied: ${estateId}`)
   }
 }
 
-function createInitialWorkspace(): CasesWorkspace {
-  const diseaseId = 'DIS-001' as DiseaseId
-
-  const symptoms = [
-    {
-      id: 'SYM-001',
-      name: 'Leaf spots',
-      description: 'Small spots appearing on the leaves.',
-    },
-    {
-      id: 'SYM-002',
-      name: 'Leaf yellowing',
-      description: 'Leaves gradually turn yellow.',
-    },
-  ]
-
-  const revision = {
-    revisionId: 'REV-001',
-    versionNumber: 1,
-    name: 'Tea Leaf Blight',
-    summary: 'A sample disease record for fixture testing.',
-    symptoms,
-    referenceImages: [],
-    updatedAt: '2026-12-01T08:00:00.000Z',
-    updatedBy: CURRENT_USER,
+function assertExpectedVersion(
+  currentVersion: number,
+  meta: CaseDecisionMeta,
+): void {
+  if (
+    meta.expectedVersion !== undefined &&
+    meta.expectedVersion !== currentVersion
+  ) {
+    throw new Error('Version conflict. Please refresh and try again.')
   }
+}
 
+function calculateKpis(
+  workspace: CasesWorkspace,
+): CasesWorkspace['kpi'] {
   return {
-    cases: [],
-    pendingReferrals: [],
-    catalogVersions: [
-      {
-        id: 'CAT-001',
-        versionNumber: 2,
-        status: 'Active',
-        publishedAt: '2026-12-01T08:00:00.000Z',
-      },
-      {
-        id: 'CAT-002',
-        versionNumber: 3,
-        status: 'Draft',
-        releaseNotes: 'Initial draft for testing.',
-      },
-    ],
-    diseases: [
-      {
-        id: diseaseId,
-        code: 'DIS-001',
-        name: 'Tea Leaf Blight',
-        status: 'active',
-        activeRevision: revision,
-        draftRevision: {
-          ...revision,
-          revisionId: 'REV-002',
-          versionNumber: 2,
-          summary: 'Updated draft summary.',
-        },
-        symptoms,
-        referenceImages: [],
-      },
-    ],
-    notifications: [],
-    kpi: {
-      totalCases: 0,
-      pendingLinkCount: 0,
-      awaitingDiagnosisCount: 0,
-      diagnosedCount: 0,
-      closedCount: 0,
-    },
+    totalCases: workspace.cases.length,
+    pendingLinkCount: workspace.pendingReferrals.filter(
+      (item) => item.status === 'pending_case_link',
+    ).length,
+    awaitingDiagnosisCount: workspace.cases.filter(
+      (item) => item.status === 'awaiting_diagnosis',
+    ).length,
+    diagnosedCount: workspace.cases.filter(
+      (item) => item.status === 'diagnosed',
+    ).length,
+    closedCount: workspace.cases.filter(
+      (item) => item.status === 'closed',
+    ).length,
   }
 }
 
 export class FixtureCasesAdapter implements CasesPort {
   private loadWorkspace(): CasesWorkspace {
-    return readFixtureCasesWorkspace() ?? createInitialWorkspace()
+    return (
+      readFixtureCasesWorkspace() ??
+      createInitialCasesWorkspace()
+    )
   }
 
   private saveWorkspace(workspace: CasesWorkspace): void {
@@ -112,31 +86,46 @@ export class FixtureCasesAdapter implements CasesPort {
 
   async getWorkspace(): Promise<CasesWorkspace> {
     const workspace = readFixtureCasesWorkspace()
+
     if (workspace) {
       return workspace
     }
 
-    const initialWorkspace = createInitialWorkspace()
+    const initialWorkspace = createInitialCasesWorkspace()
+
     writeFixtureCasesWorkspace(initialWorkspace)
+
     return initialWorkspace
   }
 
-  async getCase(caseOrReferralId: string): Promise<CaseRecord> {
+  async getCase(
+    caseOrReferralId: string,
+  ): Promise<CaseRecord> {
     const workspace = this.loadWorkspace()
+
     const caseRecord = workspace.cases.find(
-      (item) => item.id === caseOrReferralId || item.referralId === caseOrReferralId,
+      (item) =>
+        item.id === caseOrReferralId ||
+        item.referralId === caseOrReferralId,
     )
 
     if (!caseRecord) {
       throw new Error(`Case not found: ${caseOrReferralId}`)
     }
 
+    assertEstateScope(caseRecord.estateId)
+
     return caseRecord
   }
 
-  async getDisease(diseaseId: DiseaseId): Promise<CatalogDiseaseDetail> {
+  async getDisease(
+    diseaseId: DiseaseId,
+  ): Promise<CatalogDiseaseDetail> {
     const workspace = this.loadWorkspace()
-    const disease = workspace.diseases.find((item) => item.id === diseaseId)
+
+    const disease = workspace.diseases.find(
+      (item) => item.id === diseaseId,
+    )
 
     if (!disease) {
       throw new Error(`Disease not found: ${diseaseId}`)
@@ -145,13 +134,23 @@ export class FixtureCasesAdapter implements CasesPort {
     return disease
   }
 
-  async linkPendingReferral(referralId: ReferralId): Promise<CaseRecord> {
+  async linkPendingReferral(
+    referralId: ReferralId,
+    meta: CaseDecisionMeta,
+  ): Promise<CaseRecord> {
+    void meta
+
     const workspace = this.loadWorkspace()
-    const referral = workspace.pendingReferrals.find((item) => item.referralId === referralId)
+
+    const referral = workspace.pendingReferrals.find(
+      (item) => item.referralId === referralId,
+    )
 
     if (!referral || referral.status !== 'pending_case_link') {
       throw new Error(`Pending referral not found: ${referralId}`)
     }
+
+    assertEstateScope(referral.estateId)
 
     const now = new Date().toISOString()
 
@@ -186,23 +185,37 @@ export class FixtureCasesAdapter implements CasesPort {
       ...workspace,
       cases: [...workspace.cases, newCase],
       pendingReferrals: workspace.pendingReferrals.map((item) =>
-        item.referralId === referralId ? { ...item, status: 'linked' } : item,
+        item.referralId === referralId
+          ? { ...item, status: 'linked' }
+          : item,
       ),
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return newCase
   }
 
-  async recordDiagnosis(input: RecordCaseDiagnosisInput): Promise<CaseRecord> {
+  async recordDiagnosis(
+    input: RecordCaseDiagnosisInput,
+  ): Promise<CaseRecord> {
     const workspace = this.loadWorkspace()
-    const caseRecord = workspace.cases.find((item) => item.id === input.caseId)
+
+    const caseRecord = workspace.cases.find(
+      (item) => item.id === input.caseId,
+    )
 
     if (!caseRecord) {
       throw new Error(`Case not found: ${input.caseId}`)
     }
 
-    const disease = workspace.diseases.find((item) => item.id === input.diseaseId)
+    assertEstateScope(caseRecord.estateId)
+    assertExpectedVersion(caseRecord.version, input)
+
+    const disease = workspace.diseases.find(
+      (item) => item.id === input.diseaseId,
+    )
+
     if (!disease || disease.status !== 'active') {
       throw new Error(`Active disease not found: ${input.diseaseId}`)
     }
@@ -223,7 +236,11 @@ export class FixtureCasesAdapter implements CasesPort {
       catalogVersion: Math.max(
         1,
         ...workspace.catalogVersions
-          .filter((item) => item.status === 'Active' || item.status === 'Published')
+          .filter(
+            (item) =>
+              item.status === 'Active' ||
+              item.status === 'Published',
+          )
           .map((item) => item.versionNumber),
       ),
       diseaseRevisionId: disease.activeRevision.revisionId,
@@ -255,20 +272,32 @@ export class FixtureCasesAdapter implements CasesPort {
 
     const updatedWorkspace: CasesWorkspace = {
       ...workspace,
-      cases: workspace.cases.map((item) => (item.id === caseRecord.id ? updatedCase : item)),
+      cases: workspace.cases.map((item) =>
+        item.id === caseRecord.id ? updatedCase : item,
+      ),
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return updatedCase
   }
 
-  async closeCase(caseId: CaseId): Promise<CaseRecord> {
+  async closeCase(
+    caseId: CaseId,
+    meta: CaseDecisionMeta,
+  ): Promise<CaseRecord> {
     const workspace = this.loadWorkspace()
-    const caseRecord = workspace.cases.find((item) => item.id === caseId)
+
+    const caseRecord = workspace.cases.find(
+      (item) => item.id === caseId,
+    )
 
     if (!caseRecord) {
       throw new Error(`Case not found: ${caseId}`)
     }
+
+    assertEstateScope(caseRecord.estateId)
+    assertExpectedVersion(caseRecord.version, meta)
 
     if (caseRecord.status !== 'diagnosed' || !caseRecord.diagnosis) {
       throw new Error('Only diagnosed cases can be closed.')
@@ -294,24 +323,40 @@ export class FixtureCasesAdapter implements CasesPort {
 
     const updatedWorkspace: CasesWorkspace = {
       ...workspace,
-      cases: workspace.cases.map((item) => (item.id === caseId ? updatedCase : item)),
+      cases: workspace.cases.map((item) =>
+        item.id === caseId ? updatedCase : item,
+      ),
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return updatedCase
   }
 
-  async saveCatalogDraft(input: SaveCatalogDraftInput): Promise<CatalogDiseaseDetail> {
+
+  async saveCatalogDraft(
+    input: SaveCatalogDraftInput,
+  ): Promise<CatalogDiseaseDetail> {
     const workspace = this.loadWorkspace()
-    const disease = workspace.diseases.find((item) => item.id === input.diseaseId)
+
+    const disease = workspace.diseases.find(
+      (item) => item.id === input.diseaseId,
+    )
 
     if (!disease) {
       throw new Error(`Disease not found: ${input.diseaseId}`)
     }
 
+    assertExpectedVersion(
+      disease.activeRevision.versionNumber,
+      input,
+    )
+
+    const nextVersion = disease.activeRevision.versionNumber + 1
+
     const draftRevision = {
       revisionId: `REV-${input.diseaseId}-${Date.now()}`,
-      versionNumber: disease.activeRevision.versionNumber + 1,
+      versionNumber: nextVersion,
       name: input.name,
       summary: input.summary,
       symptoms: input.symptoms,
@@ -325,17 +370,50 @@ export class FixtureCasesAdapter implements CasesPort {
       draftRevision,
     }
 
+    const existingDraft = workspace.catalogVersions.find(
+      (item) => item.status === 'Draft',
+    )
+
+    const updatedCatalogVersions = existingDraft
+      ? workspace.catalogVersions
+      : [
+        ...workspace.catalogVersions,
+        {
+          id: `CAT-${nextVersion}`,
+          versionNumber: nextVersion,
+          status: 'Draft' as const,
+        },
+      ]
+
     const updatedWorkspace: CasesWorkspace = {
       ...workspace,
-      diseases: workspace.diseases.map((item) => (item.id === input.diseaseId ? updatedDisease : item)),
+      catalogVersions: updatedCatalogVersions,
+      diseases: workspace.diseases.map((item) =>
+        item.id === input.diseaseId ? updatedDisease : item,
+      ),
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return updatedDisease
   }
 
-  async publishCatalogVersion(input: PublishCatalogVersionInput): Promise<CasesWorkspace> {
+  async publishCatalogVersion(
+    input: PublishCatalogVersionInput,
+  ): Promise<CasesWorkspace> {
     const workspace = this.loadWorkspace()
+
+    const draftVersion = workspace.catalogVersions.find(
+      (item) => item.status === 'Draft',
+    )
+
+    if (!draftVersion) {
+      throw new Error('No catalog draft is available to publish.')
+    }
+
+    if (input.versionNumber !== draftVersion.versionNumber) {
+      throw new Error('Catalog version does not match the saved draft.')
+    }
 
     const updatedDiseases = workspace.diseases.map((disease) => {
       if (!disease.draftRevision) {
@@ -365,12 +443,14 @@ export class FixtureCasesAdapter implements CasesPort {
             publishedAt: new Date().toISOString(),
           }
         }
+
         if (version.status === 'Active') {
           return {
             ...version,
             status: 'Published' as const,
           }
         }
+
         return version
       }),
       diseases: updatedDiseases,
@@ -384,13 +464,24 @@ export class FixtureCasesAdapter implements CasesPort {
     }
   }
 
-  async deactivateDisease(input: DeactivateCatalogDiseaseInput): Promise<CatalogDiseaseDetail> {
+
+  async deactivateDisease(
+    input: DeactivateCatalogDiseaseInput,
+  ): Promise<CatalogDiseaseDetail> {
     const workspace = this.loadWorkspace()
-    const disease = workspace.diseases.find((item) => item.id === input.diseaseId)
+
+    const disease = workspace.diseases.find(
+      (item) => item.id === input.diseaseId,
+    )
 
     if (!disease) {
       throw new Error(`Disease not found: ${input.diseaseId}`)
     }
+
+    assertExpectedVersion(
+      disease.activeRevision.versionNumber,
+      input,
+    )
 
     if (disease.status !== 'active') {
       throw new Error('Only active diseases can be deactivated.')
@@ -403,14 +494,19 @@ export class FixtureCasesAdapter implements CasesPort {
 
     const updatedWorkspace: CasesWorkspace = {
       ...workspace,
-      diseases: workspace.diseases.map((item) => (item.id === input.diseaseId ? updatedDisease : item)),
+      diseases: workspace.diseases.map((item) =>
+        item.id === input.diseaseId ? updatedDisease : item,
+      ),
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return updatedDisease
   }
 
-  async sendAiPrompt(input: SendAiAdvisoryPromptInput): Promise<AiAdvisoryResponse> {
+  async sendAiPrompt(
+    input: SendAiAdvisoryPromptInput,
+  ): Promise<AiAdvisoryResponse> {
     return {
       answer: `This is a simulated advisory response for: ${input.prompt}`,
       citations: [],
@@ -430,14 +526,21 @@ export class FixtureCasesAdapter implements CasesPort {
     }
 
     this.saveWorkspace(updatedWorkspace)
+
     return this.loadWorkspace()
   }
 
-  async exportList(kind: CaseExportKind): Promise<{ readonly simulated: boolean }> {
+  async exportList(
+    kind: CaseExportKind,
+  ): Promise<{ readonly simulated: boolean }> {
     if (!['assigned', 'catalog', 'history'].includes(kind)) {
       throw new Error(`Unsupported export kind: ${kind}`)
     }
 
     return { simulated: true }
   }
+}
+
+export function createFixtureCasesAdapter(): CasesPort {
+  return new FixtureCasesAdapter()
 }
