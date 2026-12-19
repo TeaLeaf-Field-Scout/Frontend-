@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Link, useMatches } from 'react-router'
+import { Link, useLocation, useMatches } from 'react-router'
 import { Avatar, Breadcrumbs, DemoDataBadge, SearchInput, usePageBreadcrumbOverride, type BreadcrumbItem } from '@/shared/components'
 import { Icon } from '@/shared/design-system'
 import type { AccountMenu } from './SidebarAccountMenu'
@@ -7,16 +7,21 @@ import type { RouteHandle } from '../routing/routeHandle'
 import styles from './TopBar.module.css'
 
 function isRouteHandle(handle: unknown): handle is RouteHandle {
-  return typeof handle === 'object' && handle !== null && Array.isArray((handle as RouteHandle).breadcrumbs)
+  if (typeof handle !== 'object' || handle === null) return false
+  const { breadcrumbs } = handle as RouteHandle
+  return Array.isArray(breadcrumbs) || typeof breadcrumbs === 'function'
 }
 
 function useBreadcrumbs(): readonly BreadcrumbItem[] {
   const matches = useMatches()
+  const { search, state } = useLocation()
   const override = usePageBreadcrumbOverride()
   if (override) return override
   for (let index = matches.length - 1; index >= 0; index -= 1) {
-    const handle = matches[index]?.handle
-    if (isRouteHandle(handle)) return handle.breadcrumbs
+    const { handle, params } = matches[index]
+    if (isRouteHandle(handle)) {
+      return typeof handle.breadcrumbs === 'function' ? handle.breadcrumbs(params, search, state) : handle.breadcrumbs
+    }
   }
   return []
 }

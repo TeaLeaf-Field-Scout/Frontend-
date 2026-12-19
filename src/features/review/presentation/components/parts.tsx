@@ -25,9 +25,9 @@ export function Person({ name }: { name: string }) {
   )
 }
 
-export function IdLink({ to, children }: { to: string; children: ReactNode }) {
+export function IdLink({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) {
   return (
-    <Link to={to} className={styles.idLink}>
+    <Link to={to} state={state} className={styles.idLink}>
       {children}
     </Link>
   )

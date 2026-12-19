@@ -1,0 +1,18 @@
+.imageWindow { overflow: hidden; border-radius: 12px; background: #e8eee8; position: relative; }
+.scene { position: relative; width: 100%; aspect-ratio: 2176 / 1220; background: linear-gradient(166deg, #6ba84a, #1f4a2a 77%); transform-origin: center; }
+.scene img { position: absolute; display: block; }
+.leaf { left: 25.89%; top: 7%; width: 48.22%; height: 86%; }
+.spot1 { left: 46.54%; top: 35.83%; width: 6.92%; height: 9.87%; }
+.spot2 { left: 57.35%; top: 50.28%; width: 5.29%; height: 7.55%; }
+.spot3 { left: 42.97%; top: 56.37%; width: 4.07%; height: 5.81%; }
+.spot4 { left: 56.37%; top: 32.1%; width: 3.25%; height: 4.64%; }
+.chip { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 28px); background: #0e1a12d9; color: white; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+.imageLoading { position: absolute; inset: 0; background: #e8eee8; display: grid; place-items: center; }
+.thumbnailChip { font-size: 9px; padding: 3px; left: 5px; bottom: 5px; max-width: calc(100% - 10px); }
+.thumbnailScene { aspect-ratio: 3 / 2; }
+.thumbnailScene .leaf { left: 19.33%; top: 4%; width: 57.33%; height: 86%; }
+.thumbnailScene .spot1 { left: 40.63%; top: 27.95%; width: 14.73%; height: 17.68%; }
+.thumbnailScene .spot2 { left: 52.37%; top: 43.55%; width: 11.27%; height: 13.52%; }
+.thumbnailScene .spot3 { left: 38.67%; top: 50.5%; width: 8.67%; height: 10.4%; }
+.thumbnailScene .spot4 { left: 56.53%; top: 26.8%; width: 6.93%; height: 8.32%; }
+.fallback { padding: var(--tl-space-16); border-radius: 12px; background: var(--tl-bg-canvas); color: var(--tl-text-muted); }

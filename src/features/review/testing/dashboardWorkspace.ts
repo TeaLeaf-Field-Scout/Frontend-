@@ -1,6 +1,17 @@
-import type { ReviewWorkspace } from '../domain/models'
+import type { ReviewDecision, ReviewWorkspace } from '../domain/models'
 
-// Supervisor USR-003 workspace from the 716e1ca fixture adapter. Decision history is omitted.
+function recordedDecision(
+  id: string, type: ReviewDecision['type'], outcome: ReviewDecision['outcome'], recordId: string,
+  targetId: string, divisionId: string, decidedAt: string, note: string | null = null,
+): ReviewDecision {
+  return {
+    id, type, outcome, recordId, targetId, divisionId, decidedAt, note,
+    decidedBy: { id: 'USR-003', fullName: 'Malini Fernando' },
+    revision: null, transition: null, actorRole: null,
+  }
+}
+
+// Supervisor USR-003 workspace from the Test-web 716e1ca fixture adapter.
 export const dashboardWorkspace: ReviewWorkspace = {
   "actor": {
     "id": "USR-003",
@@ -755,7 +766,20 @@ export const dashboardWorkspace: ReviewWorkspace = {
       }
     }
   ],
-  "decisions": [],
+  // Recorded observation decisions from src/fixtures/seed/review.ts, joined to
+  // their fixture divisions. The original rows do not record revision IDs.
+  "decisions": [
+    recordedDecision('DEC-001', 'flag', 'flagged', 'REV-040', 'OBS-040', 'DIV-004', '2026-10-03'),
+    recordedDecision('DEC-002', 'correction', 'correction_requested', 'COR-041', 'OBS-041', 'DIV-005', '2026-10-04', 'Retake clearer image'),
+    recordedDecision('DEC-003', 'referral', 'referred', 'REF-042', 'OBS-042', 'DIV-006', '2026-10-05'),
+    recordedDecision('DEC-004', 'referral', 'referred', 'REF-023', 'OBS-023', 'DIV-005', '2026-10-05'),
+    recordedDecision('DEC-005', 'flag', 'flagged', 'REV-004', 'OBS-004', 'DIV-004', '2026-10-05'),
+    recordedDecision('DEC-006', 'flag', 'flagged', 'REV-024', 'OBS-024', 'DIV-006', '2026-10-06'),
+    recordedDecision('DEC-007', 'correction', 'correction_requested', 'COR-005', 'OBS-005', 'DIV-005', '2026-10-06', 'Retake clearer image'),
+    recordedDecision('DEC-008', 'referral', 'referred', 'REF-006', 'OBS-006', 'DIV-006', '2026-10-07T13:00:00+05:30'),
+    recordedDecision('DEC-009', 'verification', 'verified', 'REV-032', 'OBS-032', 'DIV-005', '2026-10-14'),
+    recordedDecision('DEC-010', 'verification', 'verified', 'REV-015', 'OBS-015', 'DIV-006', '2026-10-16'),
+  ],
   "followUpObservationIds": [
     "OBS-024"
   ]

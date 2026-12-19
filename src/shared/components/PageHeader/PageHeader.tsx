@@ -7,7 +7,7 @@ export interface PageHeaderProps {
   title: ReactNode
   subtitle?: ReactNode
   /** Optional "Back to …" link shown above the title. */
-  back?: { to: string; label: string }
+  back?: { to: string; label: string; state?: unknown }
   actions?: ReactNode
 }
 
@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, back, actions }: PageHeaderProps) 
   return (
     <header className={styles.header}>
       <div className={styles.titles}>
-        {back && <BackLink to={back.to}>{back.label}</BackLink>}
+        {back && <BackLink to={back.to} state={back.state}>{back.label}</BackLink>}
         <h1 className={styles.title}>{title}</h1>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
       </div>
@@ -24,9 +24,9 @@ export function PageHeader({ title, subtitle, back, actions }: PageHeaderProps) 
   )
 }
 
-export function BackLink({ to, children }: { to: string; children: ReactNode }) {
+export function BackLink({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) {
   return (
-    <Link to={to} className={styles.backLink}>
+    <Link to={to} state={state} className={styles.backLink}>
       <Icon name="left" size={14} />
       {children}
     </Link>
@@ -36,6 +36,7 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
 export interface BreadcrumbItem {
   label: string
   to?: string
+  state?: unknown
 }
 
 export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }) {
@@ -47,7 +48,7 @@ export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }) {
           return (
             <li key={`${item.label}-${index}`}>
               {item.to && !isLast ? (
-                <Link to={item.to}>{item.label}</Link>
+                <Link to={item.to} state={item.state}>{item.label}</Link>
               ) : (
                 <span aria-current={isLast ? 'page' : undefined}>{item.label}</span>
               )}

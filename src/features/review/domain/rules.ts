@@ -12,12 +12,89 @@ import type {
   FlagInput,
   ReferralInput,
   RejectCorrectionInput,
+  ReviewDecision,
   ReviewStatus,
   ReviewWorkspace,
   VerifyInput,
 } from './models'
 
 export type FieldErrors = Record<string, string>
+
+/** Limit the presentation to the estate/division pairs already supplied by the workspace. */
+export function scopedReferrals({ referrals, estates, divisions }: ReviewWorkspace) {
+  return referrals.filter(({ observation: { estate, division } }) =>
+    isWorkspacePair(estates, divisions, estate.id, division.id),
+  )
+}
+
+export function scopedIngestionQuarantine({ quarantine, estates, divisions }: ReviewWorkspace) {
+  return quarantine.filter(({ estate, division }) => isWorkspacePair(estates, divisions, estate.id, division.id))
+}
+
+function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewWorkspace['divisions'], estateId: string, divisionId: string) {
+  return estates.some(({ id }) => id === estateId)
+    && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
+}
+
+export function scopedWorkspaceObservation({ observations, estates, divisions }: ReviewWorkspace, observationId: string) {
+  const matches = observations.filter((observation) => observation?.id === observationId)
+  const [observation] = matches
+  if (matches.length !== 1 || !observation.estate?.id || !observation.division?.id
+    || !isWorkspacePair(estates, divisions, observation.estate.id, observation.division.id)) return undefined
+  return observation
+}
+
+export function scopedObservationQueue(workspace: ReviewWorkspace) {
+  const active = []
+  const archived = []
+  for (const observation of workspace.observations) {
+    if (!observation || !scopedWorkspaceObservation(workspace, observation.id)) continue
+    // Membership uses the recorded marker. Date validation is for display only.
+    if (observation.archivedAt) archived.push(observation)
+    else active.push(observation)
+  }
+  return { active, archived }
+}
+
+export function scopedDivisionOperations({ estates, divisions, divisionQuarantines }: ReviewWorkspace) {
+  const scopedDivisions = divisions.filter(({ id, estateId }) =>
+    typeof id === 'string' && !!id.trim() && typeof estateId === 'string' && !!estateId.trim()
+    && isWorkspacePair(estates, divisions, estateId, id)
+    && divisions.filter((division) => division.id === id && division.estateId === estateId).length === 1,
+  )
+  const records = divisionQuarantines.filter((record) =>
+    typeof record?.id === 'string' && !!record.id.trim() && record.id === record.id.trim()
+    && typeof record.estate?.id === 'string' && typeof record.division?.id === 'string'
+    && divisionQuarantines.filter((candidate) => candidate?.id === record.id).length === 1
+    && isWorkspacePair(estates, scopedDivisions, record.estate.id, record.division.id),
+  )
+  return { divisions: scopedDivisions, records }
+}
+
+const recordedObservationOutcomes: Partial<Record<ReviewDecision['type'], ReviewDecision['outcome']>> = {
+  verification: 'verified',
+  flag: 'flagged',
+  correction: 'correction_requested',
+  referral: 'referred',
+}
+
+export function scopedObservationDecisions({ decisions, observations, estates, divisions }: ReviewWorkspace) {
+  return decisions.flatMap((decision) => {
+    const outcome = recordedObservationOutcomes[decision.type]
+    if (!outcome || outcome !== decision.outcome
+      || typeof decision.id !== 'string' || !decision.id.trim()
+      || typeof decision.targetId !== 'string' || !decision.targetId.trim()
+      || decisions.filter(({ id }) => id === decision.id).length !== 1) return []
+
+    const matches = observations.filter(({ id }) => id === decision.targetId)
+    if (matches.length !== 1) return []
+    const [observation] = matches
+    if (decision.divisionId !== observation.division.id
+      || !isWorkspacePair(estates, divisions, observation.estate.id, observation.division.id)) return []
+
+    return [{ decision, observation }]
+  })
+}
 
 /** Status after each observation decision (REV-04/05/06/12 "Resulting status"). */
 export const RESULTING_STATUS = {
@@ -246,7 +323,7 @@ export function attentionItems(workspace: ReviewWorkspace): AttentionItem[] {
     const open = item.assignments.filter((row) => ['draft', 'assigned', 'in_progress'].includes(row.status)).length
     items.push({ id: item.id, title: `${item.id} · ${item.division.name} restricted`, detail: `Restricted Operations · ${open ? `${open} open quarantine assignment${open === 1 ? '' : 's'}` : 'no quarantine assignment yet'}`, to: `/review/quarantine/divisions/${item.id}` })
   }
-  for (const item of workspace.quarantine) {
+  for (const item of scopedIngestionQuarantine(workspace)) {
     const to = `/review/quarantine/${item.id}`
     if (item.state === 'released_pending_ingest') items.push({ id: item.id, title: `${item.id} released, pending ingest`, detail: `${item.division.name} · waiting for ingest receipt`, to })
     if (item.state === 'pending_decision') items.push({ id: item.id, title: `${item.id} pending decision`, detail: `${item.division.name} · supervisor decision required`, to })
