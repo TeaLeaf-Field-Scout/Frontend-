@@ -100,7 +100,11 @@ test('startup opens Login and supports keyboard-only submission', async ({ page 
   await page.keyboard.press('Space')
   await expect(password).toHaveAttribute('type', 'password')
 
-  await expect(page.getByRole('checkbox', { name: 'Remember User ID' })).toBeDisabled()
+  const remember = page.getByRole('checkbox', { name: 'Remember User ID' })
+  await page.keyboard.press('Tab')
+  await expect(remember).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(remember).toBeChecked()
   await page.keyboard.press('Tab')
   await expect(recovery).toBeFocused()
   await page.keyboard.press('Tab')

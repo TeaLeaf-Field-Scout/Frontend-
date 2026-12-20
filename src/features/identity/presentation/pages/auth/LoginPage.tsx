@@ -3,16 +3,16 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, Navigate, useLocation } from 'react-router'
 import { z } from 'zod'
-import { isAppError } from '@/shared/api'
 import logoMark from '@/assets/brand/logo-mark.png'
 import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/components'
 import { Icon, type IconName } from '@/shared/design-system'
 import type { SignIn } from '../../../application/authUseCases'
-import { INVALID_CREDENTIALS } from '../../../domain/session'
-import { userIdError, type SignInCredentials } from '../../../domain/signIn'
+import type { RememberedUserIdPort } from '../../../application/ports'
+import { normaliseCompanyUserId, userIdError, type SignInCredentials } from '../../../domain/signIn'
 import { signInDestination } from '../../../domain/signInDestination'
 import { useSession } from '../../session/sessionContext'
 import type { AuthOutcomeState } from './authForms'
+import { describeAuthFailure, fieldErrorsOf, type AuthFailure } from './authMessages'
 import styles from './LoginPage.module.css'
 
 const signInSchema = z.object({
@@ -72,17 +72,20 @@ function LoginHeadline() {
 }
 
 /** AUTH-01 Login: Company User ID and password. */
-export function LoginPage({ signIn, signInReporting }: {
+export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
   signIn: SignIn
   signInReporting?: (credentials: SignInCredentials) => Promise<void>
+  rememberedUserId?: RememberedUserIdPort
 }) {
   const { session, setSession } = useSession()
   const { search, state } = useLocation()
-  const [failure, setFailure] = useState<'unavailable' | 'invalid' | 'unexpected' | null>(null)
+  const [failure, setFailure] = useState<AuthFailure | null>(null)
+  const [storedUserId] = useState(() => rememberedUserId?.load() ?? null)
+  const [remember, setRemember] = useState(storedUserId !== null)
   const passwordReset = (state as AuthOutcomeState | null)?.outcome === 'password_reset'
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
-    defaultValues: { userId: '', password: '' },
+    defaultValues: { userId: storedUserId ?? '', password: '' },
   })
   const busy = signInForm.formState.isSubmitting
 
@@ -90,12 +93,20 @@ export function LoginPage({ signIn, signInReporting }: {
     setFailure(null)
     try {
       if (signInReporting) await signInReporting(values)
-      else setSession((await signIn(values)).session)
+      else {
+        const { session } = await signIn(values)
+        if (remember) rememberedUserId?.save(normaliseCompanyUserId(values.userId))
+        else rememberedUserId?.clear()
+        setSession(session)
+      }
     } catch (error) {
       signInForm.resetField('password')
-      if (isAppError(error) && error.kind === 'contract_pending') setFailure('unavailable')
-      else if (isAppError(error) && error.code === INVALID_CREDENTIALS) setFailure('invalid')
-      else setFailure('unexpected')
+      const userIdMessage = fieldErrorsOf(error).userId
+      if (userIdMessage) {
+        signInForm.setError('userId', { message: userIdMessage }, { shouldFocus: true })
+      } else {
+        setFailure(describeAuthFailure(error, 'Sign-in'))
+      }
     }
   })
 
@@ -144,17 +155,7 @@ export function LoginPage({ signIn, signInReporting }: {
           {passwordReset && !failure && (
             <Banner tone="success">Your password was updated. Log in with your new password.</Banner>
           )}
-          {failure === 'unavailable' && (
-            <Banner tone="warning" title="Sign-in service unavailable">
-              The sign-in service is not connected yet, so no request was sent.
-            </Banner>
-          )}
-          {failure === 'invalid' && (
-            <Banner tone="error">The User ID or password is incorrect.</Banner>
-          )}
-          {failure === 'unexpected' && (
-            <Banner tone="error" title="Something went wrong">Try again.</Banner>
-          )}
+          {failure && <Banner tone={failure.tone} title={failure.title}>{failure.message}</Banner>}
 
           <form className={styles.form} onSubmit={onSignIn} noValidate aria-label="Log in">
             <TextField
@@ -179,7 +180,12 @@ export function LoginPage({ signIn, signInReporting }: {
               {...signInForm.register('password')}
             />
             <div className={styles.options}>
-              <Checkbox label="Remember User ID" disabled aria-description="Unavailable while sign-in is disconnected." />
+              <Checkbox
+                label="Remember User ID"
+                checked={remember}
+                disabled={!rememberedUserId}
+                onChange={(event) => setRemember(event.target.checked)}
+              />
               <Link to="/forgot-password" className={styles.textButton}>
                 Forgot password?
               </Link>
