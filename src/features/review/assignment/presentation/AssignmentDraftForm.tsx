@@ -60,6 +60,7 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
 
   return (
     <form ref={form} className={styles.form} noValidate autoComplete="off" onSubmit={validate}>
+      <p className={styles.note}>Draft inputs are temporary. Validation does not save, update or dispatch assignments.</p>
       <Card title="Assignment details">
         <div className={styles.fields}>
           <div className={styles.grid}>

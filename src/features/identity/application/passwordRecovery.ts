@@ -3,13 +3,9 @@ import { codeError, normaliseCode, type PasswordRecoveryRequest, type ResetAutho
 import { newPasswordErrors } from '../domain/passwordRules'
 import { normaliseCompanyUserId, userIdError } from '../domain/signIn'
 
-export interface PasswordRecoveryPort {
-  /** Always resolves with a request reference, whether or not the account exists. */
-  requestReset(userId: string, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
-  resendCode(recovery: PasswordRecoveryRequest, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
-  verifyCode(recovery: PasswordRecoveryRequest, code: string, signal?: AbortSignal): Promise<ResetAuthorization>
-  completeReset(authorization: ResetAuthorization, newPassword: string, signal?: AbortSignal): Promise<void>
-}
+import type { PasswordRecoveryPort } from './ports'
+
+export type { PasswordRecoveryPort } from './ports'
 
 function rejectPassword(newPassword: string, confirmPassword: string) {
   const errors = newPasswordErrors(newPassword, confirmPassword)

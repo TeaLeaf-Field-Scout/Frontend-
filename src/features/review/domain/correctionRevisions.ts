@@ -1,12 +1,14 @@
 import { orderSubmissions, submissionTime } from '@/features/capture'
 import type { Correction, ObservationReview } from './models'
+import { matchesEvidenceObservation } from './observationEvidence'
 
 export function resolveCorrectionRevisions(correction: Correction, review: ObservationReview) {
   const requests = review.requests.filter(({ correctionId }) => correctionId === correction.id)
   const request = requests.length === 1 && requests[0].requestedRevision === correction.requestedRevision ? requests[0] : undefined
   const { revisions } = review
-  const validRevisions = review.observation.id === correction.observation.id
-    && revisions.every(({ id, observationId }) => id.trim() && observationId === correction.observation.id)
+  const validRevisions = matchesEvidenceObservation(correction.observation, review.observation)
+    && revisions.every((revision) => typeof revision?.id === 'string' && !!revision.id.trim()
+      && revision.observationId === correction.observation.id)
     && new Set(revisions.map(({ id }) => id)).size === revisions.length
 
   function byNumber(number: number | undefined) {

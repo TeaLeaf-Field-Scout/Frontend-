@@ -3,7 +3,7 @@ import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
 import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
-import { passwordRecovery, signIn } from '../composition/identity'
+import { passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
@@ -26,7 +26,7 @@ function appRoutes(): RouteObject[] {
           return { Component: LoginRoute }
         }
         const { LoginPage } = await import('@/features/identity/pages')
-        return { element: <LoginPage signIn={signIn} /> }
+        return { element: <LoginPage signIn={signIn} rememberedUserId={rememberedUserId} /> }
       },
     },
     {

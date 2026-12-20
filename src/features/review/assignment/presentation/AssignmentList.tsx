@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
-  Badge, Banner, Button, Card, DataTable, DemoDataBadge, EmptyState,
+  Badge, Banner, Button, Card, DataTable, EmptyState,
   FilterSelect, PageHeader, SearchInput, Tabs, tabPanelProps,
 } from '@/shared/components'
 import {
@@ -66,24 +66,31 @@ export function AssignmentList({ fixture, navigation }: {
       <PageHeader
         title="Fieldwork Assignments"
         subtitle={[...estates, `${assignments.length} ${assignments.length === 1 ? 'assignment' : 'assignments'}`].join(' · ')}
-        actions={<><DemoDataBadge />{navigation?.renderDraftAction?.(filters)}</>}
+        actions={navigation?.renderDraftAction?.(filters)}
       />
+      <p className={styles.previewNote}>Draft creation and editing use synthetic options. Changes are temporary. No assignments are saved or dispatched.</p>
       {restrictedDivisions.length > 0 && (
-        <Banner tone="warning" title="Recorded Restricted Operations">
-          {restrictedDivisions.map((item) => `${item.label} (${item.estateId})`).join(', ')}
+        <Banner tone="warning">
+          <div className={styles.restrictionContent}>
+            <strong>Recorded Restricted Operations</strong>
+            <span>{restrictedDivisions.map((item) => `${item.label} (${item.estateId})`).join(', ')}</span>
+            <span>Enforcement is unavailable in this preview.</span>
+          </div>
         </Banner>
       )}
-      <Tabs<AssignmentStatus | 'all'>
-        label="Assignment status"
-        idBase={tabId}
-        value={status}
-        onChange={(status) => updateFilters({ status })}
-        items={[
-          { id: 'all', label: `All ${filtered.length}` },
-          ...statuses.map((id) => ({ id, label: `${assignmentStatuses[id].label} ${counts.get(id) ?? 0}` })),
-        ]}
-      />
-      <Card>
+      <div className={styles.statusTabs}>
+        <Tabs<AssignmentStatus | 'all'>
+          label="Assignment status"
+          idBase={tabId}
+          value={status}
+          onChange={(status) => updateFilters({ status })}
+          items={[
+            { id: 'all', label: `All ${filtered.length}` },
+            ...statuses.map((id) => ({ id, label: `${assignmentStatuses[id].label} ${counts.get(id) ?? 0}` })),
+          ]}
+        />
+      </div>
+      <Card className={styles.tableCard}>
         <div className={styles.filters}>
           <SearchInput label="Search assignments" placeholder="Search by assignment ID or title" width="min(320px, 100%)"
             value={search} onChange={(event) => updateFilters({ search: event.target.value })} />
@@ -110,8 +117,13 @@ export function AssignmentList({ fixture, navigation }: {
               ? <EmptyState title="No assignments available" message="There are no recorded assignments in this demo scope." />
               : <EmptyState title="No matching assignments" message="Change the status tab or filters." />}
             columns={[
-              { id: 'assignment', header: 'Assignment', cell: (row) => navigation?.renderAssignment(row.id, filters) ?? row.id },
-              { id: 'division', header: 'Division', cell: (row) => {
+              { id: 'assignment', header: 'Assignment', width: '30%', cell: (row) => (
+                <div className={styles.assignmentCell}>
+                  <span>{navigation?.renderAssignment(row.id, filters) ?? row.id}</span>
+                  <span className={styles.assignmentTitle}>{row.title}</span>
+                </div>
+              ) },
+              { id: 'division', header: 'Division', width: '24%', cell: (row) => {
                 const location = divisionByKey.get(pairKey(row))
                 return (
                   <span className={styles.division}>
@@ -120,10 +132,10 @@ export function AssignmentList({ fixture, navigation }: {
                   </span>
                 )
               } },
-              { id: 'worker', header: 'Field worker', cell: (row) => row.worker
+              { id: 'worker', header: 'Field worker', width: '18%', cell: (row) => row.worker
                 ? workerNames.get(JSON.stringify(row.worker.id)) : 'Not assigned' },
-              { id: 'due', header: 'Due', cell: (row) => formatAssignmentDueDate(row.dueDate) },
-              { id: 'status', header: 'Status', cell: (row) => {
+              { id: 'due', header: 'Due', width: '14%', cell: (row) => <span className={styles.dueDate}>{formatAssignmentDueDate(row.dueDate)}</span> },
+              { id: 'status', header: 'Status', width: '14%', cell: (row) => {
                 const recorded = assignmentStatuses[row.status]
                 return <Badge tone={recorded.tone}>{recorded.label}</Badge>
               } },

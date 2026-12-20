@@ -36,6 +36,15 @@ function isWorkspacePair(estates: ReviewWorkspace['estates'], divisions: ReviewW
     && divisions.some((division) => division.id === divisionId && division.estateId === estateId)
 }
 
+function hasRecordedIdentity(id: unknown): id is string {
+  return typeof id === 'string' && !!id.trim() && id === id.trim()
+}
+
+function hasWorkspaceScope(workspace: ReviewWorkspace, observation: Correction['observation']) {
+  return hasRecordedIdentity(observation?.estate?.id) && hasRecordedIdentity(observation?.division?.id)
+    && isWorkspacePair(workspace.estates, workspace.divisions, observation.estate.id, observation.division.id)
+}
+
 export function scopedWorkspaceObservation({ observations, estates, divisions }: ReviewWorkspace, observationId: string) {
   const matches = observations.filter((observation) => observation?.id === observationId)
   const [observation] = matches
@@ -44,14 +53,28 @@ export function scopedWorkspaceObservation({ observations, estates, divisions }:
   return observation
 }
 
+/** All recorded observations in the exact synthetic scope, including archived records. */
+export function scopedWorkspaceObservations(workspace: ReviewWorkspace) {
+  return workspace.observations.filter((observation) => hasRecordedIdentity(observation?.id)
+    && hasWorkspaceScope(workspace, observation) && scopedWorkspaceObservation(workspace, observation.id))
+}
+
+/** Resolve duplicate identities before filtering scope, as for observation reads. */
+export function scopedCorrections(workspace: ReviewWorkspace) {
+  return workspace.corrections.filter((correction) => hasRecordedIdentity(correction?.id)
+    && workspace.corrections.filter((candidate) => candidate?.id === correction.id).length === 1
+    && hasWorkspaceScope(workspace, correction.observation))
+}
+
 export function scopedObservationQueue(workspace: ReviewWorkspace) {
   const active = []
   const archived = []
   for (const observation of workspace.observations) {
     if (!observation || !scopedWorkspaceObservation(workspace, observation.id)) continue
     // Membership uses the recorded marker. Date validation is for display only.
+    // Archived records with unavailable identities remain visible as recorded history.
     if (observation.archivedAt) archived.push(observation)
-    else active.push(observation)
+    else if (hasRecordedIdentity(observation.id) && hasWorkspaceScope(workspace, observation)) active.push(observation)
   }
   return { active, archived }
 }
@@ -308,13 +331,13 @@ const shortDate = (iso: string) =>
 /** REV-01 "Needs your attention": open corrections, follow-up flags and quarantine items in progress. */
 export function attentionItems(workspace: ReviewWorkspace): AttentionItem[] {
   const items: AttentionItem[] = []
-  for (const correction of workspace.corrections) {
+  for (const correction of scopedCorrections(workspace)) {
     const to = `/review/corrections/${correction.id}`
     if (correction.status === 'resubmitted') items.push({ id: correction.id, title: `${correction.id} resubmitted`, detail: `${correction.observation.id} · decide approve or reject`, to })
     if (correction.status === 'requested') items.push({ id: correction.id, title: `${correction.id} awaiting field worker`, detail: `${correction.observation.id} · requested ${shortDate(correction.requestedAt)}`, to })
     if (correction.status === 'approved') items.push({ id: correction.id, title: `${correction.id} approved`, detail: `${correction.observation.id} · waiting for RevisionApplied`, to })
   }
-  for (const observation of workspace.observations) {
+  for (const observation of scopedWorkspaceObservations(workspace)) {
     if (observation.reviewStatus === 'flagged' && workspace.followUpObservationIds.includes(observation.id)) {
       items.push({ id: observation.id, title: `${observation.id} flagged`, detail: `${observation.division.name} · follow-up needed`, to: `/review/observations/${observation.id}` })
     }

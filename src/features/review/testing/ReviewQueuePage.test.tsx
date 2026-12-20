@@ -91,6 +91,48 @@ async function paginatedWorkspace() {
 }
 
 describe('Observation Review Queue', () => {
+  it('uses distinct accessible tab and panel IDs for separately mounted queues', async () => {
+    renderQueue()
+    renderQueue()
+    await waitFor(() => expect(screen.getAllByRole('tabpanel', { name: /^All\s*15$/ })).toHaveLength(2))
+    const panels = screen.getAllByRole('tabpanel', { name: /^All\s*15$/ })
+    expect(new Set(panels.map((panel) => panel.id)).size).toBe(2)
+    for (const panel of panels) {
+      const tab = document.getElementById(panel.getAttribute('aria-labelledby')!)
+      expect(tab).toHaveAttribute('aria-controls', panel.id)
+    }
+  })
+
+  it('associates the active tab with a named tabpanel and keeps keyboard selection and URL synchronized', async () => {
+    renderQueue({ entry: `${queuePath}?status=submitted` })
+    const user = userEvent.setup()
+    const selected = await screen.findByRole('tab', { name: /^Submitted\s*3$/, selected: true })
+    function expectPanel(tab: HTMLElement) {
+      const panel = screen.getByRole('tabpanel', { name: tab.textContent! })
+      expect(tab).toHaveAttribute('aria-controls', panel.id)
+      expect(panel).toHaveAttribute('aria-labelledby', tab.id)
+      expect(within(panel).getByRole('table', { name: tableName })).toBeVisible()
+    }
+    expectPanel(selected)
+    const firstId = selected.id
+    selected.focus()
+    await user.keyboard('{ArrowRight}')
+    const inReview = await screen.findByRole('tab', { name: /^In Review\s*2$/, selected: true })
+    expect(inReview).toHaveFocus()
+    expectPanel(inReview)
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('status=in_review')
+    await user.keyboard('{End}')
+    expectPanel(await screen.findByRole('tab', { name: /Correction Requested/, selected: true }))
+    await user.keyboard('{Home}')
+    expectPanel(await screen.findByRole('tab', { name: /^All\s*15$/, selected: true }))
+    await user.keyboard('{ArrowRight}')
+    const restored = await screen.findByRole('tab', { name: /^Submitted\s*3$/, selected: true })
+    expect(restored.id).toBe(firstId)
+    expect(restored).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expectPanel(await screen.findByRole('tab', { name: /^All\s*15$/, selected: true }))
+  })
+
   it('composes changes to different filters within the same render', async () => {
     renderQueue()
     const table = await screen.findByRole('table', { name: tableName })
