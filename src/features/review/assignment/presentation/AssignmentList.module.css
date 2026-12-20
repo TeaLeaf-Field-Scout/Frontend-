@@ -19,3 +19,73 @@
   gap: 10px;
   margin-bottom: 16px;
 }
+
+.previewNote {
+  margin: 0;
+  color: var(--tl-text-muted);
+  line-height: 1.4;
+}
+
+.restrictionContent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+
+.restrictionContent strong {
+  font-weight: 600;
+}
+
+.statusTabs {
+  min-width: 0;
+}
+
+.statusTabs [role='tablist'] {
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  overflow: visible;
+}
+
+.statusTabs [role='tab'] {
+  padding-inline: 4px;
+}
+
+.statusTabs [role='tab']:focus-visible,
+.tableCard [role='region']:focus-visible {
+  outline: 2px solid var(--tl-primary-500);
+  outline-offset: 2px;
+}
+
+.tableCard table {
+  min-width: 760px;
+  table-layout: fixed;
+}
+
+.tableCard td {
+  vertical-align: top;
+  padding-block: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.assignmentCell {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.assignmentTitle {
+  color: var(--tl-text-muted);
+}
+
+.dueDate {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .statusTabs [role='tablist'] { gap: 2px 10px; }
+  .statusTabs [role='tab'] { padding-inline: 6px; }
+}

@@ -5,7 +5,7 @@ import { AssignmentList } from '../presentation/AssignmentList'
 import { assignmentListFixture as fixture } from './assignmentListFixture'
 
 const table = () => screen.getByRole('table', { name: 'Fieldwork assignments' })
-const fixtureRow = (id: string) => within(table()).getByRole('cell', { name: `DEMO-FIELDWORK:${id}` }).closest('tr')!
+const fixtureRow = (id: string) => within(table()).getByText(`DEMO-FIELDWORK:${id}`, { exact: true }).closest('tr')!
 
 async function choose(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
   await user.click(screen.getByRole('combobox', { name: new RegExp(`^${label}:`) }))
@@ -17,7 +17,8 @@ describe('Assignment List', () => {
     render(<AssignmentList fixture={fixture} />)
 
     expect(screen.getByRole('heading', { name: 'Fieldwork Assignments' })).toBeVisible()
-    expect(screen.getByText('Demo data')).toBeVisible()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
+    expect(screen.getByText('Draft creation and editing use synthetic options. Changes are temporary. No assignments are saved or dispatched.')).toBeVisible()
     expect(screen.getByText('Demo North Estate (demo-north) · Demo South Estate (demo-south) · 7 assignments')).toBeVisible()
     expect(within(table()).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Assignment', 'Division', 'Field worker', 'Due', 'Status',
@@ -50,6 +51,7 @@ describe('Assignment List', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search assignments' }), search)
 
     expect(fixtureRow(expected)).toBeVisible()
+    expect(within(fixtureRow(expected)).getByText(fixture.assignments.find(({ id }) => id === `DEMO-FIELDWORK:${expected}`)!.title, { exact: true })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'All 1' })).toBeVisible()
     expect(within(table()).getAllByRole('row')).toHaveLength(2)
   })
@@ -127,6 +129,7 @@ describe('Assignment List', () => {
 
     expect(screen.getByText('Recorded Restricted Operations')).toBeVisible()
     expect(screen.getByText('valley Lower Valley (demo-south)')).toBeVisible()
+    expect(screen.getByText('Enforcement is unavailable in this preview.')).toBeVisible()
     expect(within(fixtureRow('VALLEY-DONE')).getByText('Restricted Operations')).toBeVisible()
     expect(within(fixtureRow('RIDGE-DRAFT')).queryByText('Restricted Operations')).not.toBeInTheDocument()
     expect(within(fixtureRow('RIDGE-DRAFT')).getByText('Not assigned')).toBeVisible()

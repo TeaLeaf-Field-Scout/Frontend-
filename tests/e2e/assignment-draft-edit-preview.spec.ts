@@ -100,7 +100,7 @@ test('opens the recorded Inspection directly and preserves History context', asy
   await page.getByRole('link', { name: 'Back to Assignment History' }).press('Enter')
   await expect(page).toHaveURL(appURL(history))
   await expect(page.getByRole('table', { name: 'Completed assignments' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Observation History' })).toBeVisible()
   await expect(page.getByRole('table', { name: 'Completed assignments' }).getByText(inspectionId)).toHaveCount(0)
 })
 
