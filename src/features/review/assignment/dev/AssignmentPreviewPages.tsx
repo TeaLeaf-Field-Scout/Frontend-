@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { ButtonLink } from '@/shared/components'
-import { historyPath } from '../../dev/reviewPreviewPaths'
 import { IdLink } from '../../presentation/components/parts'
 import { DecisionHistoryPage } from '../../presentation/pages/DecisionHistoryPage'
 import { AssignmentDetails } from '../presentation/AssignmentDetails'
@@ -12,7 +11,7 @@ import type { AssignmentListFilters } from '../presentation/assignmentListModel'
 import { scopedAssignmentIdentityIndex, type AssignmentReadFixture } from '../presentation/assignmentReadModel'
 import { assignmentDraftEditOptions } from './assignmentDraftPreviewOptions'
 import { assignmentDetailsSearch, assignmentFilterSearch, assignmentHistoryOrigin, assignmentReturnLink, readAssignmentFilters, showsAssignmentHistory } from './assignmentPreviewContext'
-import { assignmentDetailPath, assignmentDraftEditPath, assignmentDraftPath, assignmentHistoryPath, readAssignmentRouteIdentity } from './assignmentPreviewPaths'
+import { assignmentDetailPath, assignmentDraftEditPath, assignmentDraftPath, readAssignmentRouteIdentity } from './assignmentPreviewPaths'
 import { assignmentWorkspace } from './assignmentPreviewWorkspace'
 
 export function AssignmentListPreview({ fixture = assignmentWorkspace }: { fixture?: AssignmentReadFixture }) {
@@ -36,7 +35,7 @@ export function AssignmentListPreview({ fixture = assignmentWorkspace }: { fixtu
       void navigate({ search: next }, { replace: true })
     },
     renderDraftAction: (filters) => <ButtonLink to={assignmentDraftPath + assignmentFilterSearch(filters)}>
-      Preview new assignment
+      New Assignment
     </ButtonLink>,
     renderAssignment: (id, filters) => {
       const path = index.get(id) && assignmentDetailPath(id)
@@ -62,15 +61,10 @@ export function AssignmentDetailsPreview({ fixture = assignmentWorkspace }: { fi
 export function AssignmentDecisionHistoryPreview() {
   const { search } = useLocation()
   const selected = showsAssignmentHistory(search)
-  return <DecisionHistoryPage additionalSection={
-    <>
-      <ButtonLink variant="secondary" to={selected ? historyPath : assignmentHistoryPath}>
-        {selected ? 'Back to Decision History' : 'View Assignment History'}
-      </ButtonLink>
-      {selected && <AssignmentHistory fixture={assignmentWorkspace} embedded renderAssignment={(id) => {
-        const path = assignmentDetailPath(id)
-        return path ? <IdLink to={path + assignmentHistoryOrigin}>{id}</IdLink> : id
-      }} />}
-    </>
+  return <DecisionHistoryPage assignmentHistorySelected={selected} additionalSection={
+    <AssignmentHistory fixture={assignmentWorkspace} embedded renderAssignment={(id) => {
+      const path = assignmentDetailPath(id)
+      return path ? <IdLink to={path + assignmentHistoryOrigin}>{id}</IdLink> : id
+    }} />
   } />
 }

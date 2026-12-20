@@ -593,3 +593,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.historySection {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  scroll-margin-top: 16px;
+}
+
+.historySectionTitle {
+  margin: 0;
+  font: var(--tl-font-card-title);
+  color: var(--tl-text-ink);
+}
+
+.observationHistoryTable table {
+  min-width: 680px;
+  table-layout: fixed;
+}
+
+.observationHistoryTable td {
+  padding-block: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.historyDate {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.historySection:focus-visible {
+  outline: 2px solid var(--tl-primary-500);
+  outline-offset: 4px;
+}

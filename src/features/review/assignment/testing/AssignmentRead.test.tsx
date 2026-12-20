@@ -11,7 +11,7 @@ describe('Assignment Details and Activity', () => {
     render(<AssignmentDetails fixture={fixture} assignmentId={ids.task} />)
 
     expect(screen.getByRole('heading', { level: 1, name: `${ids.task} · Clear the ridge drainage channels` })).toBeVisible()
-    expect(screen.getByText('Demo data')).toBeVisible()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
     expect(fact('Assignment ID')).toHaveTextContent(ids.task)
     expect(fact('Type')).toHaveTextContent('Task')
     expect(fact('Estate')).toHaveTextContent('demo-hill · Demo Hill Estate')
@@ -93,7 +93,7 @@ describe('Assignment History', () => {
     const table = screen.getByRole('table', { name: 'Completed assignments' })
 
     expect(screen.getByRole('heading', { name: 'Assignment History' })).toBeVisible()
-    expect(screen.getByText('Demo data')).toBeVisible()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Assignment ID', 'Division', 'Field worker', 'Completed at',
     ])

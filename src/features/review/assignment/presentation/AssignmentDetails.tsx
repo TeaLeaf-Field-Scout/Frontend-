@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Badge, Card, DataTable, DemoDataBadge, DescriptionList, EmptyState, PageHeader } from '@/shared/components'
+import { Badge, Card, DataTable, DescriptionList, EmptyState, PageHeader } from '@/shared/components'
 import { AssignmentActivity } from './AssignmentActivity'
 import { assignmentStatuses, formatAssignmentDueDate, parseAssignmentTimestamp, type AssignmentStatus } from './assignmentListModel'
 import {
@@ -77,7 +77,7 @@ export function AssignmentDetails({ fixture, assignmentId, back, renderActions }
   if (!detail) {
     return (
       <div className={styles.page}>
-        <PageHeader title="Assignment Details" actions={<DemoDataBadge />} back={back} />
+        <PageHeader title="Assignment Details" back={back} />
         <EmptyState title="Assignment unavailable" message={assignmentUnavailableMessage} />
       </div>
     )
@@ -95,7 +95,7 @@ export function AssignmentDetails({ fixture, assignmentId, back, renderActions }
   return (
     <div className={styles.page}>
       <PageHeader title={`${record.id} · ${record.title}`} subtitle={record.kind === 'summary' ? 'Summary record' : undefined}
-        actions={<><DemoDataBadge />{renderActions?.(record)}</>} back={back} />
+        actions={renderActions?.(record)} back={back} />
       <Card title="Assignment details">
         <DescriptionList columns={2} items={[
           { label: 'Assignment ID', value: record.id },
