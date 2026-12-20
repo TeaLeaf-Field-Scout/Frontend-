@@ -165,3 +165,33 @@ for (const width of [1440, 390]) {
     expect(requests).toEqual([`GET ${appURL(operational)}`])
   })
 }
+
+for (const width of [320, 1280]) {
+  test('FM-B02 reaches both separate quarantine surfaces at ' + width + 'px with no ingestion records', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.route('**' + fixtureModule + '*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, body: (await response.text()) + '\ndashboardWorkspace.quarantine = []; dashboardWorkspace.divisionQuarantines = [];' })
+    })
+    await page.goto(appURL(operational))
+    await expect(page.getByText('No division quarantine records available')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Released pending ingest' })).toHaveCount(0)
+    const ingestion = page.getByRole('link', { name: 'Ingestion quarantine', exact: true })
+    await ingestion.focus()
+    await expect(ingestion).toBeFocused()
+    await expect(ingestion).toHaveCSS('box-shadow', /rgba?\(/)
+    await page.evaluate(() => document.fonts.ready)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: testInfo.outputPath('operational.png'), fullPage: true })
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('No quarantined items in your scope')).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Division operational status' })).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: testInfo.outputPath('ingestion.png'), fullPage: true })
+    await page.reload()
+    await page.getByRole('link', { name: 'Operational quarantine', exact: true }).press('Enter')
+    await expect(page).toHaveURL(appURL(operational))
+    await page.goBack()
+    await expect(page.getByText('No quarantined items in your scope')).toBeVisible()
+  })
+}

@@ -70,6 +70,39 @@ function Location() {
 }
 
 describe('Supervisor Dashboard', () => {
+  it('keeps counts, attention and links within unique exact scope pairs while retaining archived totals', async () => {
+    const base = workspace.observations[0]
+    const correction = workspace.corrections[0]
+    const otherEstate = { id: 'other estate', name: 'Other estate' }
+    const outside = { id: 'outside', name: 'Outside' }
+    const valid = { ...base, id: 'OBS visible/one', reviewStatus: 'submitted' as const, archivedAt: null }
+    const archived = { ...base, id: 'OBS archived', reviewStatus: 'verified' as const, archivedAt: '2026-10-21T00:00:00Z' }
+    const duplicate = { ...valid, id: 'OBS ambiguous' }
+    const scoped = {
+      ...workspace,
+      estates: [...workspace.estates, otherEstate],
+      observations: [valid, archived, duplicate, { ...duplicate, estate: outside },
+        { ...valid, id: 'OBS crossed', estate: otherEstate }, { ...valid, id: 'OBS outside', estate: outside },
+        { ...valid, id: '' }, { ...valid, id: '   ' }],
+      corrections: [{ ...correction, id: 'COR visible', observation: valid },
+        { ...correction, id: 'COR ambiguous' }, { ...correction, id: 'COR ambiguous', observation: { ...valid, estate: outside } },
+        { ...correction, id: 'COR crossed', observation: { ...valid, estate: otherEstate } },
+        { ...correction, id: 'COR outside', observation: { ...valid, estate: outside } }, { ...correction, id: '' }],
+    }
+    renderDashboard(async () => scoped, { queuePath: '/dev/reviews' })
+    expect(await screen.findByText(/2 observations in your scope/)).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Awaiting review' })).getByText('1')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Verified' })).getByText('1')).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Open corrections' })).getByText('1')).toBeVisible()
+    expect(within(screen.getByRole('table', { name: 'Oldest awaiting review' })).getByRole('link', { name: valid.id })).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Open corrections' })).getByText('COR visible')).toBeVisible()
+    expect(screen.getByRole('link', { name: /COR visible resubmitted/ })).toBeVisible()
+    expect(screen.queryByText(/OBS ambiguous|OBS crossed|OBS outside|COR ambiguous|COR crossed|COR outside/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: /Awaiting review/ }))
+    expect(await screen.findByRole('tab', { name: /^Submitted\s*1$/, selected: true })).toBeVisible()
+    expect(screen.getByRole('table', { name: 'Observations awaiting or completed review' })).toHaveTextContent(valid.id)
+  })
+
   it('renders the five KPIs and source-clock date', async () => {
     renderDashboard()
     expect(await screen.findByRole('heading', { name: 'Supervisor Dashboard' })).toBeVisible()

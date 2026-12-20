@@ -18,13 +18,16 @@ function lifecycle(record: AssignmentReadRecord) {
   }
   const stages = record.status === 'cancelled' ? cancelledStages : standardStages
   return (
-    <ol className={styles.stages} aria-label="Assignment lifecycle" role="list">
-      {stages.map((stage) => (
-        <li key={stage} aria-current={stage === record.status ? 'step' : undefined}>
-          {assignmentStatuses[stage].label}
-        </li>
-      ))}
-    </ol>
+    <>
+      <p className={styles.note}>Illustrative lifecycle stages. The highlighted stage shows the recorded status. Confirmed events appear in recorded activity.</p>
+      <ol className={styles.stages} aria-label="Assignment lifecycle" role="list">
+        {stages.map((stage) => (
+          <li key={stage} aria-current={stage === record.status ? 'step' : undefined}>
+            {assignmentStatuses[stage].label}
+          </li>
+        ))}
+      </ol>
+    </>
   )
 }
 
@@ -110,7 +113,7 @@ export function AssignmentDetails({ fixture, assignmentId, back, renderActions }
           { label: 'Instructions', value: record.instructions?.trim() || notRecorded },
         ]} />
       </Card>
-      <Card title="Recorded lifecycle status">{lifecycle(record)}</Card>
+      <Card title="Lifecycle stages">{lifecycle(record)}</Card>
       {record.type === 'task' && <TaskRequirements requirements={record.taskRequirements} />}
       {record.type === 'inspection' && (
         <Card title="Inspection requirements">

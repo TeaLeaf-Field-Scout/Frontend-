@@ -31,3 +31,11 @@ describe('Review preview paths', () => {
     expect(reviewPreviewPaths.referrals('?sent=%20REF-042%20')).toBe('/dev/reviews/referrals')
   })
 })
+
+it('retains only unambiguous internal referral context parameters', () => {
+  expect(reviewPreviewPaths.referrals('?sent=REF-042&selected=REF-023&returnTo=https://example.invalid')).toBe('/dev/reviews/referrals?sent=REF-042&selected=REF-023')
+  expect(reviewPreviewPaths.referrals('?sent=REF-042&selected=REF-023&selected=REF-006')).toBe('/dev/reviews/referrals?sent=REF-042')
+  expect(reviewPreviewPaths.referrals('?selected=..&sent=REF-042&sent=REF-023')).toBe('/dev/reviews/referrals')
+  expect(reviewPreviewPaths.referrals('?sent=REF-042&selected=%FF')).toBe('/dev/reviews/referrals?sent=REF-042')
+  expect(reviewPreviewPaths.referrals('?sent=REF-042&selected=REF-023&%73elected=REF-006')).toBe('/dev/reviews/referrals?sent=REF-042')
+})

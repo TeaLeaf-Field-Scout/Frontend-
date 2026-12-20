@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { matchRoutes, MemoryRouter, Route, Routes, useParams } from 'react-router'
+import { matchRoutes, MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { reviewPreviewRoutes } from '@/app/routing/reviewPreview'
 import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
+import { observationNavigationState } from '../dev/observationQueueNavigation'
 import { historyPath, observationPath } from '../dev/reviewPreviewPaths'
 import type { ReviewWorkspace } from '../domain/models'
 import { DecisionHistoryPage } from '../presentation/pages/DecisionHistoryPage'
@@ -18,7 +19,9 @@ const projection: ReviewWorkspace = { ...dashboardWorkspace, observations: [obse
 
 function ObservationDestination() {
   const { observationId } = useParams()
-  return <h1>Observation {observationId}</h1>
+  const { state } = useLocation()
+  const origin = observationNavigationState(state)
+  return <h1 data-origin={typeof origin === 'string' ? origin : undefined}>Observation {observationId}</h1>
 }
 
 function renderHistory(getWorkspace: ReviewPort['getWorkspace'] = async () => dashboardWorkspace) {
@@ -281,4 +284,10 @@ it('sorts recorded archive dates and presents invalid markers neutrally without 
   expect(within(table).getAllByText('Not recorded')).toHaveLength(2)
   expect(screen.getByText('No decision history available')).toBeVisible()
   expect(observations).toEqual(before)
+})
+
+it('passes the existing validated History origin on an ordinary recorded decision link', async () => {
+  renderHistory(async () => projection)
+  await userEvent.click(await screen.findByRole('link', { name: 'OBS-005' }))
+  expect(await screen.findByRole('heading', { name: 'Observation OBS-005' })).toHaveAttribute('data-origin', 'observation-history')
 })

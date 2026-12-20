@@ -50,7 +50,10 @@ export function AssignmentDetailsPreview({ fixture = assignmentWorkspace }: { fi
   const options = assignmentDraftEditOptions(fixture.scope)
   return <AssignmentDetails fixture={fixture} assignmentId={readAssignmentRouteIdentity(pathname)} back={assignmentReturnLink(search)}
     renderActions={(record) => {
-      if (!assignmentDraftEditFields(record, options)) return null
+      if (record.status !== 'draft') return null
+      if (!assignmentDraftEditFields(record, options)) {
+        return <span>Draft edit preview unavailable: required recorded draft details are incomplete or inconsistent.</span>
+      }
       const path = assignmentDraftEditPath(record.id)
       return path && <ButtonLink to={path + assignmentDetailsSearch(search)}>Preview draft edits</ButtonLink>
     }} />

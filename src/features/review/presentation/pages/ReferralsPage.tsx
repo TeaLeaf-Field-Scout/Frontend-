@@ -1,7 +1,6 @@
-import { useState } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ButtonLink, Card, DataTable, EmptyState, PageHeader, Timeline, type TimelineItem } from '@/shared/components'
-import { resolvePreviewReferral, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { readReferralContext, referralSearch, resolvePreviewReferral, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import type { Referral } from '../../domain/models'
 import { scopedReferrals } from '../../domain/rules'
 import { CaseStatusBadge, QueryBoundary } from '../components/badges'
@@ -25,7 +24,8 @@ function diagnosisLabel(referral: Referral) {
 export function ReferralsPage() {
   const query = useReviewWorkspace()
   const { search } = useLocation()
-  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(search).get('sent'))
+  const navigate = useNavigate()
+  const context = readReferralContext(search)
 
   return (
     <div className={styles.page}>
@@ -41,7 +41,9 @@ export function ReferralsPage() {
             index,
             selectable: resolvePreviewReferral(referrals, referral.id) === referral,
           }))
-          const selected = resolvePreviewReferral(referrals, selectedId) ?? rows.find((row) => row.selectable)?.referral
+          const explicitSelection = resolvePreviewReferral(referrals, context.selected)
+          const selected = explicitSelection ?? resolvePreviewReferral(referrals, context.sent) ?? rows.find((row) => row.selectable)?.referral
+          const detailsSearch = referralSearch(search, explicitSelection?.id ?? '')
 
           return (
             <>
@@ -50,13 +52,11 @@ export function ReferralsPage() {
                   caption="Expert referrals"
                   rows={rows}
                   rowKey={({ index }) => String(index)}
-                  onRowActivate={({ referral, selectable }) => { if (selectable) setSelectedId(referral.id) }}
-                  rowLabel={({ referral, selectable }) => selectable ? `Show progress for ${referral.id}` : 'Referral progress unavailable'}
                   empty={<EmptyState title="No referrals in your scope" icon="send" />}
                   columns={[
                     {
                       id: 'referral', header: 'Referral', cell: ({ referral, selectable }) => selectable ? (
-                        <button type="button" className={styles.linkButton} aria-pressed={referral.id === selected?.id} onClick={() => setSelectedId(referral.id)}>
+                        <button type="button" className={styles.linkButton} aria-pressed={referral.id === selected?.id} onClick={() => void navigate({ search: referralSearch(search, referral.id) }, { replace: true })}>
                           {referral.id}
                         </button>
                       ) : recordedReferralId(referral.id) || notRecorded,
@@ -78,7 +78,7 @@ export function ReferralsPage() {
                   ]}
                 />
               </Card>
-              {selected && <ReferralProgress referral={selected} detailsPath={reviewPreviewPaths.expertDiagnosis(selected.id, search)} />}
+              {selected && <ReferralProgress referral={selected} detailsPath={reviewPreviewPaths.expertDiagnosis(selected.id, detailsSearch)} />}
             </>
           )
         }}
@@ -104,7 +104,7 @@ function ReferralProgress({ referral, detailsPath }: { referral: Referral; detai
   ]
 
   return (
-    <div className={styles.split} aria-live="polite">
+    <div className={`${styles.split} ${styles.referralContent}`} aria-live="polite">
       <Card title={`${id} progress`}>
         <Timeline label={`${id} progress`} items={items} />
       </Card>

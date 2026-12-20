@@ -54,6 +54,30 @@ function correctionIds(table: HTMLElement) {
 }
 
 describe('Correction Queue', () => {
+  it('counts only unique scoped corrections and preserves a valid opaque identity when its observation is missing', async () => {
+    const base = workspace.corrections[0]
+    const id = 'COR opaque/one'
+    const otherEstate = { id: 'other estate', name: 'Other' }
+    const outside = { id: 'outside', name: 'Outside' }
+    const unavailable = renderQueue('', async () => ({
+      ...workspace,
+      estates: [...workspace.estates, otherEstate],
+      observations: [],
+      corrections: [{ ...base, id, status: 'requested' },
+        { ...base, id: 'duplicate' }, { ...base, id: 'duplicate', observation: { ...base.observation, estate: outside } },
+        { ...base, id: 'crossed', observation: { ...base.observation, estate: otherEstate } },
+        { ...base, id: 'outside', observation: { ...base.observation, estate: outside } },
+        { ...base, id: '' }, { ...base, id: '  ' }],
+    }))
+    const table = await screen.findByRole('table', { name: 'Correction requests' })
+    expect(screen.getByRole('tab', { name: /^Open\s*1$/, selected: true })).toBeVisible()
+    expect(screen.getByRole('tab', { name: /^Requested\s*1$/ })).toBeVisible()
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(within(table).getByRole('link', { name: id })).toHaveAttribute('href', `${correctionQueuePath}/${encodeURIComponent(id)}`)
+    expect(within(table).getAllByRole('link')).toHaveLength(1)
+    expect(unavailable).not.toHaveBeenCalled()
+  })
+
   it('defaults to Open and renders the two existing correction records and lifecycle counts', async () => {
     renderQueue()
     expect(screen.getByRole('heading', { name: 'Correction Queue' })).toBeVisible()
