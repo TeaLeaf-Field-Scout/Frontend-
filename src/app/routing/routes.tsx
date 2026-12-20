@@ -1,9 +1,9 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
-import { SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
+import { AuthFlowProvider, SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
-import { passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
+import { mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
@@ -27,6 +27,22 @@ function appRoutes(): RouteObject[] {
         }
         const { LoginPage } = await import('@/features/identity/pages')
         return { element: <LoginPage signIn={signIn} rememberedUserId={rememberedUserId} /> }
+      },
+    },
+    {
+      path: '/login/verify',
+      hydrateFallbackElement: <p role="status">Loading verification…</p>,
+      lazy: async () => {
+        const { MfaVerifyPage } = await import('@/features/identity/pages')
+        return { element: <MfaVerifyPage verifyMfa={mfaAuthentication.verifyMfa} /> }
+      },
+    },
+    {
+      path: '/login/mfa-setup',
+      hydrateFallbackElement: <p role="status">Loading authenticator setup…</p>,
+      lazy: async () => {
+        const { MfaEnrollmentPage } = await import('@/features/identity/pages')
+        return { element: <MfaEnrollmentPage startMfaEnrollment={mfaAuthentication.startMfaEnrollment} confirmMfaEnrollment={mfaAuthentication.confirmMfaEnrollment} /> }
       },
     },
     {
@@ -84,7 +100,7 @@ function appRoutes(): RouteObject[] {
 export function createAppRoutes(): RouteObject[] {
   return [
     {
-      element: <SessionProvider><Outlet /></SessionProvider>,
+      element: <SessionProvider><AuthFlowProvider><Outlet /></AuthFlowProvider></SessionProvider>,
       children: appRoutes(),
     },
   ]

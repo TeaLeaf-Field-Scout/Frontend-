@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import logoMark from '@/assets/brand/logo-mark.png'
 import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/components'
 import { Icon, type IconName } from '@/shared/design-system'
-import type { SignIn } from '../../../application/authUseCases'
-import type { RememberedUserIdPort } from '../../../application/ports'
+import type { AuthPort, RememberedUserIdPort } from '../../../application/ports'
 import { normaliseCompanyUserId, userIdError, type SignInCredentials } from '../../../domain/signIn'
 import { signInDestination } from '../../../domain/signInDestination'
 import { useSession } from '../../session/sessionContext'
+import { useAuthFlow } from '../../session/authFlowContext'
 import type { AuthOutcomeState } from './authForms'
 import { describeAuthFailure, fieldErrorsOf, type AuthFailure } from './authMessages'
 import styles from './LoginPage.module.css'
@@ -73,16 +73,19 @@ function LoginHeadline() {
 
 /** AUTH-01 Login: Company User ID and password. */
 export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
-  signIn: SignIn
+  signIn: AuthPort['signIn']
   signInReporting?: (credentials: SignInCredentials) => Promise<void>
   rememberedUserId?: RememberedUserIdPort
 }) {
   const { session, setSession } = useSession()
+  const { clear, update } = useAuthFlow()
+  const navigate = useNavigate()
   const { search, state } = useLocation()
   const [failure, setFailure] = useState<AuthFailure | null>(null)
   const [storedUserId] = useState(() => rememberedUserId?.load() ?? null)
   const [remember, setRemember] = useState(storedUserId !== null)
-  const passwordReset = (state as AuthOutcomeState | null)?.outcome === 'password_reset'
+  const outcome = (state as AuthOutcomeState | null)?.outcome
+  useEffect(() => { clear() }, [clear])
   const signInForm = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: { userId: storedUserId ?? '', password: '' },
@@ -94,10 +97,21 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
     try {
       if (signInReporting) await signInReporting(values)
       else {
-        const { session } = await signIn(values)
+        const result = await signIn(values)
+        const next = new URLSearchParams(search).get('next')
+        if (result.status === 'mfa_required') {
+          update({ mfa: { challenge: result.challenge, next }, enrollment: null })
+          await navigate('/login/verify')
+          return
+        }
+        if (result.status === 'mfa_enrollment_required') {
+          update({ enrollment: { enrollment: result.enrollment, next }, mfa: null })
+          await navigate('/login/mfa-setup')
+          return
+        }
         if (remember) rememberedUserId?.save(normaliseCompanyUserId(values.userId))
         else rememberedUserId?.clear()
-        setSession(session)
+        setSession(result.session)
       }
     } catch (error) {
       signInForm.resetField('password')
@@ -152,8 +166,11 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
             <p className={styles.subtitle}>Log in to continue to TeaLeaf Field Scout</p>
           </div>
 
-          {passwordReset && !failure && (
+          {outcome === 'password_reset' && !failure && (
             <Banner tone="success">Your password was updated. Log in with your new password.</Banner>
+          )}
+          {outcome === 'mfa_enrolled' && !failure && (
+            <Banner tone="success">Two-factor authentication is set up. Log in to continue.</Banner>
           )}
           {failure && <Banner tone={failure.tone} title={failure.title}>{failure.message}</Banner>}
 
