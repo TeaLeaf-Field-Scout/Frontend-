@@ -39,5 +39,5 @@ export const userIdResolver: Resolver<UserIdValues> = async (values) => {
 
 /** Navigation state that proves the previous step really succeeded. */
 export interface AuthOutcomeState {
-  outcome?: 'password_reset' | 'mfa_enrolled'
+  outcome?: 'password_reset' | 'mfa_enrolled' | 'activated'
 }

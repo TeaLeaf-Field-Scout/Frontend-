@@ -1,6 +1,7 @@
 export { createSignIn, type SignIn } from './application/authUseCases'
 export type { SignInCredentials } from './domain/signIn'
 export { createPasswordRecoveryUseCases } from './application/passwordRecovery'
+export { createAccountActivationUseCases } from './application/authFlowUseCases'
 export { SessionProvider } from './presentation/session/SessionProvider'
 export { useSession } from './presentation/session/sessionContext'
 export { SIGNED_IN_HOME } from './domain/signInDestination'

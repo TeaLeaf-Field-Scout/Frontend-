@@ -3,7 +3,7 @@ import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
 import { AuthFlowProvider, SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
-import { mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
+import { accountActivation, mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
@@ -58,6 +58,14 @@ function appRoutes(): RouteObject[] {
         { path: 'reset', lazy: async () => ({ Component: (await import('@/features/identity/pages')).ResetPasswordPage }) },
         { path: 'complete', lazy: async () => ({ Component: (await import('@/features/identity/pages')).PasswordResetSuccessPage }) },
       ],
+    },
+    {
+      path: '/activate',
+      hydrateFallbackElement: <p role="status">Loading account activation…</p>,
+      lazy: async () => {
+        const { ActivateAccountPage } = await import('@/features/identity/pages')
+        return { element: <ActivateAccountPage activation={accountActivation} /> }
+      },
     },
     ...createAnalyticsRoutes(),
     // Keep the existing read-only fixture workspace and its navigation isolated.

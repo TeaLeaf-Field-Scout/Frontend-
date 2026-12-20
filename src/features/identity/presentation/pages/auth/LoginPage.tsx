@@ -172,6 +172,9 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
           {outcome === 'mfa_enrolled' && !failure && (
             <Banner tone="success">Two-factor authentication is set up. Log in to continue.</Banner>
           )}
+          {outcome === 'activated' && !failure && (
+            <Banner tone="success">Your account is active. Log in with your User ID and new password.</Banner>
+          )}
           {failure && <Banner tone={failure.tone} title={failure.title}>{failure.message}</Banner>}
 
           <form className={styles.form} onSubmit={onSignIn} noValidate aria-label="Log in">
