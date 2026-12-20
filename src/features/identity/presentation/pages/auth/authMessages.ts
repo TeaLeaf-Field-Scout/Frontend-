@@ -8,6 +8,7 @@ import {
   RESET_AUTHORIZATION_EXPIRED,
   TOO_MANY_ATTEMPTS,
 } from '../../../domain/authFlows'
+import { INVALID_CREDENTIALS } from '../../../domain/session'
 
 /** Neutral help for employees without a recovery e-mail. Reveals nothing about any account. */
 export const SUPPORT_NOTE = 'Unable to access your recovery email? Contact your company Administrator for assistance.'
@@ -30,6 +31,8 @@ export function describeAuthFailure(error: unknown, service: string): AuthFailur
   const unavailable = `${service} service unavailable`
   if (!isAppError(error)) return failure('error', 'Something went wrong', 'Try again.')
   switch (error.code) {
+    case INVALID_CREDENTIALS:
+      return failure('error', 'Log in failed', 'The User ID or password is incorrect.')
     case TOO_MANY_ATTEMPTS:
       return failure('error', 'Too many attempts', 'Too many incorrect codes were entered. Start again.', true)
     case OTP_INVALID:

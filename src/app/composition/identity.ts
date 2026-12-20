@@ -1,4 +1,4 @@
-import { createPasswordRecoveryUseCases, createSignIn, type SignIn } from '@/features/identity'
+import { createBrowserRememberedUserId, createPasswordRecoveryUseCases, createSignIn, type SignIn } from '@/features/identity'
 import { createPendingPasswordRecoveryAdapter, pendingSignIn } from '@/features/identity/http'
 
 let signInAdapter: SignIn = pendingSignIn
@@ -10,5 +10,6 @@ if (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures') {
 }
 
 export const signIn = createSignIn({ signIn: signInAdapter })
+export const rememberedUserId = createBrowserRememberedUserId()
 
 export const passwordRecovery = createPasswordRecoveryUseCases(createPendingPasswordRecoveryAdapter())
