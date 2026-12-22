@@ -1,3 +1,4 @@
+import { apiOrigin } from '@/shared/config/api'
 import { createHttpClient } from '@/shared/api'
 import { systemClock } from '@/shared/utilities/clock'
 import { createAccountUseCases, createIdentityAdminUseCases } from './application/identityUseCases'
@@ -9,7 +10,7 @@ import { createPendingAuditLogAdapter, createPendingConfigurationAdapter } from 
 import type { IdentityServices } from './presentation/services/identityServices'
 
 export function createAdministration(): IdentityServices {
-  const http = createHttpClient({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '', timeoutMs: 15000, getAccessToken: () => null })
+  const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken: () => null })
   return assembleAdministration({
     admin: createHttpIdentityAdminAdapter(http),
     account: createHttpAccountAdapter(http),
