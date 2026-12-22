@@ -1,0 +1,148 @@
+/* ID-16 Session expired (Figma 17:1249): the login page's centred white card on a neutral
+   light-gray page (see LoginPage.module.css). */
+.page {
+  --auth-bg: #f5f6f8;
+  --auth-ink: #17201b;
+  --auth-muted: #5d6762;
+  --auth-border: #e3e6ea;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 40px 16px;
+  background: var(--auth-bg);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 440px;
+  padding: 40px 40px 32px;
+  border: 1px solid var(--auth-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgb(16 24 40 / 0.04),
+    0 12px 32px rgb(16 24 40 / 0.08);
+  text-align: center;
+}
+
+/* ---- Logo (as on the login page) ---- */
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.logo {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.name {
+  font: 800 26px / 1 var(--tl-font-family);
+  letter-spacing: -0.01em;
+  color: var(--auth-ink);
+}
+
+.leaf {
+  color: var(--tl-primary-500);
+}
+
+.scout {
+  margin-top: 4px;
+  font: 600 11px / 1 var(--tl-font-family);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--auth-muted);
+}
+
+/* ---- Content ---- */
+.clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--tl-warning-bg);
+  color: var(--tl-warning-stroke);
+}
+
+.title {
+  margin: 0;
+  font: 700 26px / 1.2 var(--tl-font-family);
+  letter-spacing: -0.015em;
+  color: var(--auth-ink);
+}
+
+.text {
+  margin: -8px 0 0;
+  font: 400 15px / 1.45 var(--tl-font-family);
+  color: var(--auth-muted);
+}
+
+.banner {
+  width: 100%;
+  text-align: start;
+}
+
+.action.action {
+  height: 48px;
+  border-radius: 10px;
+  font: 600 16px / 1 var(--tl-font-family);
+}
+
+.footer {
+  margin: 0;
+  font: 400 12px / 1.3 var(--tl-font-family);
+  color: var(--auth-muted);
+}
+
+/* Large and 4K displays: scale the card instead of leaving it tiny. */
+@media (min-width: 2400px) and (min-height: 1400px) {
+  .card {
+    zoom: 1.4;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    align-items: flex-start;
+    padding: 32px 16px;
+  }
+
+  .card {
+    padding: 28px 20px 24px;
+    border-radius: 14px;
+  }
+
+  .title {
+    font-size: 23px;
+  }
+}
+
+@media (max-width: 359px) {
+  .card {
+    padding-inline: 16px;
+  }
+
+  .name {
+    font-size: 22px;
+  }
+}

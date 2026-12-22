@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react'
 import type { AppErrorKind } from '@/shared/api'
 import type { Clock } from '@/shared/utilities/clock'
 import type { AccountUseCases, IdentityAdminUseCases } from '../../application/identityUseCases'
-import type { AccountActivationUseCases, PasswordRecoveryUseCases } from '../../application/authFlowUseCases'
 import type { AccessGrantUseCases } from '../../application/accessGrantUseCases'
 import type { AuditLogUseCases, ConfigurationUseCases } from '../../application/configurationUseCases'
 
@@ -10,10 +9,6 @@ import type { AuditLogUseCases, ConfigurationUseCases } from '../../application/
 export interface IdentityServices {
   admin: IdentityAdminUseCases
   account: AccountUseCases
-  /** Forgot Password (User ID, e-mail OTP, new password). */
-  recovery: PasswordRecoveryUseCases
-  /** First-time activation from an invitation link. */
-  activation: AccountActivationUseCases
   /** Temporary access grants and access history (pending backend contracts in API mode). */
   accessGrants: AccessGrantUseCases
   /** Administrative audit log (read-only; pending backend contract in API mode). */

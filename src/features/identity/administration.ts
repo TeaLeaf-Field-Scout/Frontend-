@@ -1,0 +1,39 @@
+import { createHttpClient } from '@/shared/api'
+import { systemClock } from '@/shared/utilities/clock'
+import { createAccountUseCases, createIdentityAdminUseCases } from './application/identityUseCases'
+import { createAuditLogUseCases, createConfigurationUseCases } from './application/configurationUseCases'
+import { createAccessGrantUseCases } from './application/accessGrantUseCases'
+import { createHttpAccountAdapter, createHttpIdentityAdminAdapter } from './infrastructure/httpIdentityAdapters'
+import { createPendingAccessGrantAdapter } from './infrastructure/pendingAccessGrantAdapter'
+import { createPendingAuditLogAdapter, createPendingConfigurationAdapter } from './infrastructure/pendingConfigurationAdapters'
+import type { IdentityServices } from './presentation/services/identityServices'
+
+export function createAdministration(): IdentityServices {
+  const http = createHttpClient({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '', timeoutMs: 15000, getAccessToken: () => null })
+  return assembleAdministration({
+    admin: createHttpIdentityAdminAdapter(http),
+    account: createHttpAccountAdapter(http),
+    auditLog: createPendingAuditLogAdapter(),
+    configuration: createPendingConfigurationAdapter(),
+    accessGrants: createPendingAccessGrantAdapter(),
+  })
+}
+
+export function assembleAdministration(ports: {
+  admin: Parameters<typeof createIdentityAdminUseCases>[0]
+  account: Parameters<typeof createAccountUseCases>[0]
+  auditLog: Parameters<typeof createAuditLogUseCases>[0]
+  configuration: Parameters<typeof createConfigurationUseCases>[0]
+  accessGrants: Parameters<typeof createAccessGrantUseCases>[0]
+}, clock = systemClock): IdentityServices {
+  return {
+    admin: createIdentityAdminUseCases(ports.admin, clock),
+    account: createAccountUseCases(ports.account),
+    auditLog: createAuditLogUseCases(ports.auditLog),
+    configuration: createConfigurationUseCases(ports.configuration),
+    accessGrants: createAccessGrantUseCases(ports.accessGrants),
+    clock,
+    demo: false,
+    simulateNextFailure: null,
+  }
+}
