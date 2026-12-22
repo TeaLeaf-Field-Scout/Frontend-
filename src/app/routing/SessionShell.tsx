@@ -1,3 +1,4 @@
+import { ADMIN_NAVIGATION } from './navigation'
 import { Button, PageHeader } from '@/shared/components'
 import { ROLE_LABELS } from '@/shared/types'
 import { SIGNED_IN_HOME, useSession } from '@/features/identity'
@@ -15,7 +16,10 @@ const navigation: RoleNavigation = {
 
 export function SessionShell() {
   const { session } = useSession()
-  return <AppLayout navigation={navigation} demo={session?.source === 'fixtures'} />
+  const menu = session?.user.role === 'ADMINISTRATOR'
+    ? { ...ADMIN_NAVIGATION, groups: [...ADMIN_NAVIGATION.groups, ...navigation.groups] }
+    : navigation
+  return <AppLayout navigation={menu} demo={session?.source === 'fixtures'} />
 }
 
 export function HomePage() {

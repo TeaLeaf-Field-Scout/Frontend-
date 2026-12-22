@@ -8,8 +8,23 @@ interface SessionContextValue {
 
 export const SessionContext = createContext<SessionContextValue | null>(null)
 
-export function useSession(): SessionContextValue {
+export function useSession() {
   const context = useContext(SessionContext)
   if (!context) throw new Error('SessionProvider is required')
-  return context
+  const { session, setSession } = context
+  return {
+    ...context,
+    state: session ? { status: 'signed_in' as const, session } : { status: 'signed_out' as const },
+    signOut: () => setSession(null),
+    expire: () => setSession(null),
+    updateUser: (changes: Pick<Session['user'], 'fullName'>) => {
+      if (session) setSession({ ...session, user: { ...session.user, ...changes } })
+    },
+  }
+}
+
+export function useCurrentSession() {
+  const { session } = useSession()
+  if (!session) throw new Error('Signed-in session required')
+  return session
 }

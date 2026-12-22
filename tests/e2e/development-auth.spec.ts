@@ -67,7 +67,7 @@ test('uses Home for an external redirect and discards the session on reload', as
 })
 
 test('uses Home for a destination that has not been implemented', async ({ page }) => {
-  await page.goto(appURL('/login?next=%2Fadmin'))
+  await page.goto(appURL('/login?next=%2Fadmin%2Funknown'))
   await submit(page, DEVELOPMENT_ACCOUNTS[0].id, DEVELOPMENT_PASSWORD)
   await expect(page).toHaveURL(appURL('/home'))
 })

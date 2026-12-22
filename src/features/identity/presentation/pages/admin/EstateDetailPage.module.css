@@ -1,0 +1,64 @@
+/* ID-10 Estate Detail (Figma 16:865): divisions table beside the team card. */
+
+/* Three Administrator KPIs fill the row (the shared row is laid out for four). Doubled class
+   so it outranks the shared `.kpiRow` breakpoints; phones still stack them. */
+.kpiRow3.kpiRow3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 719px) {
+  .kpiRow3.kpiRow3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
+  gap: 16px;
+  align-items: start;
+}
+
+.team {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.member > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.memberName {
+  font: 600 14px/1.3 var(--tl-font-family);
+  color: var(--tl-forest-600);
+  text-decoration: none;
+}
+
+.memberName:hover {
+  text-decoration: underline;
+}
+
+.memberName:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--tl-focus-ring);
+}
+
+@media (max-width: 1279px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -27,3 +27,30 @@ export interface RoleNavigation {
   /** Top-bar search placeholder for this role, as written in Figma. */
   searchPlaceholder?: string
 }
+
+const ACCOUNT: NavGroup = { label: 'Account', items: [{ label: 'My Profile', to: '/profile', icon: 'user' }] }
+
+export const ADMIN_NAVIGATION: RoleNavigation = {
+    searchPlaceholder: 'Search observations, cases, users',
+    groups: [
+      { label: 'Overview', items: [{ label: 'Dashboard', to: '/admin', icon: 'home', end: true }] },
+      {
+        label: 'Organization Management',
+        items: [
+          { label: 'Users', to: '/admin/users', icon: 'users' },
+          { label: 'Estates', to: '/admin/estates', icon: 'map' },
+          { label: 'Divisions', to: '/admin/divisions', icon: 'layers' },
+        ],
+      },
+      {
+        label: 'Security & Governance',
+        items: [
+          { label: 'Device Sessions', to: '/admin/device-sessions', icon: 'phone' },
+          { label: 'Security Center', to: '/admin/security', icon: 'lock' },
+          { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'file' },
+        ],
+      },
+      { label: 'Enterprise Configuration', items: [{ label: 'System Settings', to: '/admin/settings', icon: 'columns' }] },
+      ACCOUNT,
+    ],
+  }
