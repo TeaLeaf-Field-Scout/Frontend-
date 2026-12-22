@@ -1,5 +1,5 @@
-import { Badge, Button, Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
-import { dashboardPath } from '../../dev/reviewPreviewPaths'
+import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
+import { dashboardPath, quarantinePath } from '../../dev/reviewPreviewPaths'
 import { OPERATIONAL_STATUS_LABEL, type DivisionOperationalStatus, type DivisionQuarantine } from '../../domain/models'
 import { scopedDivisionOperations } from '../../domain/rules'
 import { QueryBoundary } from '../components/badges'
@@ -30,8 +30,9 @@ export function DivisionOperationalQuarantinePage() {
     <div className={styles.page}>
       <PageHeader title="Division Operational Quarantine" back={{ to: dashboardPath, label: 'Back to Dashboard' }}
         subtitle="Recorded division status and quarantine records available in this fixture workspace."
-        actions={<Button variant="secondary" icon="refresh" onClick={() => void query.refetch({ cancelRefetch: false })}
-          disabled={query.isFetching} loading={query.isFetching} loadingLabel="Refreshing…">Refresh</Button>} />
+        actions={<><ButtonLink variant="secondary" to={quarantinePath}>Ingestion quarantine</ButtonLink>
+          <Button variant="secondary" icon="refresh" onClick={() => void query.refetch({ cancelRefetch: false })}
+          disabled={query.isFetching} loading={query.isFetching} loadingLabel="Refreshing…">Refresh</Button></>} />
       <QueryBoundary query={query} label="division operational quarantine">
         {(workspace) => {
           const { divisions, records } = scopedDivisionOperations(workspace)

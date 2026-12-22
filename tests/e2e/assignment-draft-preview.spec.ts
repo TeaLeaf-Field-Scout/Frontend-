@@ -13,7 +13,7 @@ for (const width of [320, 1280]) {
     await page.goto(appURL(listPath + filters))
     const search = page.getByRole('searchbox', { name: 'Search assignments' })
     await expect(search).toHaveValue('Clear')
-    await page.getByRole('link', { name: 'Preview new assignment' }).press('Enter')
+    await page.getByRole('link', { name: 'New Assignment' }).press('Enter')
     await expect(page).toHaveURL(appURL(draftPath + filters))
     await expect(page.getByRole('heading', { name: draftHeading })).toBeVisible()
 
@@ -108,5 +108,5 @@ test('keeps the static form path distinct from literal new and an encoded slash 
   await expect(page.getByRole('heading', { name: /Encoded slash assignment/ })).toBeVisible()
   await page.goto(appURL('/dev/reviews/history?section=assignments'))
   await expect(page.getByRole('table', { name: 'Completed assignments' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Observation History' })).toBeVisible()
 })

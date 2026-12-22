@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef } from 'react'
+import { useContext, useId, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   PageHeader,
   Pagination,
   SearchInput,
+  tabPanelProps,
   Tabs,
   usePageBreadcrumbs,
 } from '@/shared/components'
@@ -68,6 +69,7 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
   divisions: Array<{ id: string; name: string }>
   preview: boolean
 }) {
+  const tabId = useId()
   const { demo } = useReviewServices()
   const now = useReviewClock()
   const location = useLocation()
@@ -157,6 +159,7 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
         </>}
       />
       <Tabs<ObservationQueueContext['tab']>
+        idBase={tabId}
         label="Review status"
         value={tab}
         onChange={(tab) => updateContext({ tab })}
@@ -170,7 +173,7 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
           {tab === 'correction_requested' && <p className={styles.note}>Waiting for the field worker to send a corrected revision.</p>}
         </>
       )}
-      <Card>
+      <Card {...tabPanelProps(tabId, tab)}>
         <div className={styles.filterBar}>
           <SearchInput label="Search observations" placeholder="Search by observation ID or field worker" width={420} value={search} onChange={(event) => updateContext({ search: event.target.value })} />
           <FilterSelect label="Division" value={division} onChange={(division) => updateContext({ division })} options={[{ value: 'all', label: 'All' }, ...divisions.map((item) => ({ value: item.id, label: item.name }))]} />

@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router'
-import { DemoDataBadge, EmptyState, PageHeader } from '@/shared/components'
+import { EmptyState, PageHeader } from '@/shared/components'
 import { assignmentDraftEditFields } from '../presentation/assignmentDraftEditModel'
 import { AssignmentDraftForm } from '../presentation/AssignmentDraftForm'
 import { assignmentUnavailableMessage, scopedAssignmentIdentityIndex, type AssignmentReadFixture } from '../presentation/assignmentReadModel'
@@ -17,7 +17,7 @@ export function AssignmentDraftEditPreviewPage({ fixture = assignmentWorkspace }
   if (!detailsPath || !record || record.status !== 'draft') {
     return (
       <>
-        <PageHeader title={assignmentDraftEditTitle} back={assignmentReturnLink(search)} actions={<DemoDataBadge />} />
+        <PageHeader title={assignmentDraftEditTitle} back={assignmentReturnLink(search)} />
         <EmptyState title="Assignment unavailable" message={assignmentUnavailableMessage} />
       </>
     )
@@ -32,7 +32,7 @@ export function AssignmentDraftEditPreviewPage({ fixture = assignmentWorkspace }
 
   return (
     <>
-      <PageHeader title={assignmentDraftEditTitle} back={back} actions={<DemoDataBadge />}
+      <PageHeader title={assignmentDraftEditTitle} back={back}
         subtitle={initialFields ? 'Preview changes to a recorded synthetic draft.' : undefined} />
       {initialFields
         ? <AssignmentDraftForm key={record.id} mode="edit" initialFields={initialFields} options={options} returnPath={back.to} />

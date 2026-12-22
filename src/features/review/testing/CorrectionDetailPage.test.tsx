@@ -76,6 +76,65 @@ function field(label: string) {
   return value
 }
 
+it.each([false, true])('masks crossed, outside or ambiguous corrections on direct routes (compare=%s)', async (compare) => {
+  const correction = dashboardWorkspace.corrections.find(({ id }) => id === 'COR-005')!
+  const otherEstate = { id: 'outside', name: 'Outside' }
+  const read = vi.fn(getObservationReviewFixture)
+  renderDetail(correction.id, { compare, read, getWorkspace: async () => ({
+    ...dashboardWorkspace, corrections: [correction, { ...correction, observation: { ...correction.observation, estate: otherEstate } }],
+  }) })
+  expect(await screen.findByRole('heading', { name: 'Correction unavailable' })).toBeVisible()
+  expect(read).not.toHaveBeenCalled()
+})
+
+it.each(['outside', 'crossed'])('rejects a uniquely identified correction with %s scope', async (kind) => {
+  const correction = dashboardWorkspace.corrections.find(({ id }) => id === 'COR-005')!
+  const otherEstate = { id: 'other estate', name: 'Other' }
+  const read = vi.fn(getObservationReviewFixture)
+  renderDetail(correction.id, { read, getWorkspace: async () => ({
+    ...dashboardWorkspace, estates: kind === 'crossed' ? [...dashboardWorkspace.estates, otherEstate] : dashboardWorkspace.estates,
+    corrections: [{ ...correction, observation: { ...correction.observation, estate: otherEstate } }],
+  }) })
+  expect(await screen.findByRole('heading', { name: 'Correction unavailable' })).toBeVisible()
+  expect(read).not.toHaveBeenCalled()
+})
+
+it.each(['missing', 'mismatch', 'duplicate'])('retains a scoped correction but does not read a %s related observation', async (kind) => {
+  const correction = dashboardWorkspace.corrections.find(({ id }) => id === 'COR-005')!
+  const observation = correction.observation
+  const anotherDivision = dashboardWorkspace.divisions.find(({ id }) => id !== observation.division.id)!
+  const observations = kind === 'missing' ? [] : kind === 'duplicate' ? [observation, { ...observation }]
+    : [{ ...observation, division: { id: anotherDivision.id, name: anotherDivision.name } }]
+  const read = vi.fn(getObservationReviewFixture)
+  renderDetail(correction.id, { read, getWorkspace: async () => ({ ...dashboardWorkspace, observations }) })
+  expect(await screen.findByRole('heading', { name: 'Correction COR-005' })).toBeVisible()
+  expect(screen.getByText('The related observation record is unavailable.')).toBeVisible()
+  expect(screen.queryByRole('link', { name: observation.id })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Compare revisions' })).not.toBeInTheDocument()
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('retains the correction on direct comparison with an ambiguous observation and never reads it', async () => {
+  const correction = dashboardWorkspace.corrections.find(({ id }) => id === 'COR-005')!
+  const read = vi.fn(getObservationReviewFixture)
+  renderDetail(correction.id, { compare: true, read, getWorkspace: async () => ({
+    ...dashboardWorkspace, observations: [...dashboardWorkspace.observations, correction.observation],
+  }) })
+  expect(await screen.findByRole('heading', { name: 'Correction comparison unavailable' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Original vs Revised' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Open observation review' })).not.toBeInTheDocument()
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('rejects revision comparisons if a returned observation has the matching ID but a different scope pair', async () => {
+  renderDetail('COR-005', { compare: true, read: async (id, signal) => {
+    const review = await getObservationReviewFixture(id, signal)
+    return { ...review, observation: { ...review.observation, estate: { id: 'outside', name: 'Outside' } } }
+  } })
+  expect(await screen.findByRole('heading', { name: 'Correction comparison unavailable' })).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Correction revisions' })).not.toBeInTheDocument()
+})
+
 it('renders the requested COR-041, its recorded request, and absent optional data', async () => {
   renderDetail('COR-041')
   expect(await screen.findByRole('heading', { name: 'Correction COR-041' })).toBeVisible()

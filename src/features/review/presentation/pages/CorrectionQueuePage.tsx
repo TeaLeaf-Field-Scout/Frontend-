@@ -2,9 +2,9 @@ import { useId } from 'react'
 import { useSearchParams } from 'react-router'
 import { Card, DataTable, EmptyState, PageHeader, tabPanelProps, Tabs } from '@/shared/components'
 import { useTableSort } from '@/shared/hooks'
-import { reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { correctionLinkPath } from '../../dev/reviewPreviewPaths'
 import { CORRECTION_STATUSES, CORRECTION_STATUS_LABEL, type Correction, type CorrectionStatus } from '../../domain/models'
-import { countBy, isOpenCorrection } from '../../domain/rules'
+import { countBy, isOpenCorrection, scopedCorrections } from '../../domain/rules'
 import { CorrectionStatusBadge, QueryBoundary } from '../components/badges'
 import { formatDate } from '../components/format'
 import { IdLink, Person } from '../components/parts'
@@ -33,7 +33,8 @@ export function CorrectionQueuePage() {
     <div className={styles.page}>
       <PageHeader title="Correction Queue" subtitle="View correction requests and their recorded revision status." />
       <QueryBoundary query={query} label="correction queue">
-        {({ corrections }) => {
+        {(workspace) => {
+          const corrections = scopedCorrections(workspace)
           const counts = countBy(corrections, (item) => item.status, CORRECTION_STATUSES)
           const open = corrections.filter((item) => isOpenCorrection(item.status))
           const rows = tab === 'open' ? open : corrections.filter((item) => item.status === tab)
@@ -96,7 +97,10 @@ function CorrectionTable({ rows, workspaceEmpty, search }: { rows: Correction[];
         ? <EmptyState title="No correction requests in this workspace" />
         : <EmptyState title="No corrections match this status" message="Choose another correction status." />}
       columns={[
-        { id: 'correction', header: 'Correction', sortable: true, cell: (row) => <IdLink to={reviewPreviewPaths.correction(row.id, search)}>{row.id}</IdLink> },
+        { id: 'correction', header: 'Correction', sortable: true, cell: (row) => {
+          const path = correctionLinkPath(row.id, search)
+          return path ? <IdLink to={path}>{row.id}</IdLink> : row.id
+        } },
         { id: 'observation', header: 'Observation', sortable: true, cell: (row) => row.observation.id },
         { id: 'division', header: 'Division', sortable: true, cell: (row) => row.observation.division.name },
         { id: 'requestedBy', header: 'Requested by', cell: (row) => <Person name={row.requestedBy.fullName} /> },

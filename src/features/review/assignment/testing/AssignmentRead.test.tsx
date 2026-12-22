@@ -11,7 +11,7 @@ describe('Assignment Details and Activity', () => {
     render(<AssignmentDetails fixture={fixture} assignmentId={ids.task} />)
 
     expect(screen.getByRole('heading', { level: 1, name: `${ids.task} · Clear the ridge drainage channels` })).toBeVisible()
-    expect(screen.getByText('Demo data')).toBeVisible()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
     expect(fact('Assignment ID')).toHaveTextContent(ids.task)
     expect(fact('Type')).toHaveTextContent('Task')
     expect(fact('Estate')).toHaveTextContent('demo-hill · Demo Hill Estate')
@@ -24,7 +24,10 @@ describe('Assignment Details and Activity', () => {
     expect(fact('Worker acceptance')).toHaveTextContent('13 Dec 2026 · 09:45')
     expect(fact('Submission')).toHaveTextContent('14 Dec 2026 · 09:00')
     expect(fact('Completion')).toHaveTextContent('Not recorded')
-    expect(within(screen.getByRole('list', { name: 'Assignment lifecycle' })).getByText('Done')).toHaveAttribute('aria-current', 'step')
+    const stages = screen.getByRole('list', { name: 'Assignment lifecycle' })
+    expect(within(stages).getByText('Done')).toHaveAttribute('aria-current', 'step')
+    expect(stages.querySelectorAll('[aria-current="step"]')).toHaveLength(1)
+    expect(screen.getByText(/Illustrative lifecycle stages/)).toBeVisible()
     expect(fact('Photos')).toHaveTextContent('Required · at least 2')
     expect(fact('Task inputs')).toHaveTextContent('Length cleared (m) · Required')
     expect(fact('Task inputs')).toHaveTextContent('Damage found · Optional')
@@ -90,7 +93,7 @@ describe('Assignment History', () => {
     const table = screen.getByRole('table', { name: 'Completed assignments' })
 
     expect(screen.getByRole('heading', { name: 'Assignment History' })).toBeVisible()
-    expect(screen.getByText('Demo data')).toBeVisible()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Assignment ID', 'Division', 'Field worker', 'Completed at',
     ])

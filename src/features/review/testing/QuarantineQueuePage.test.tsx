@@ -7,7 +7,8 @@ import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
 import type { QuarantineItem, ReviewWorkspace } from '../domain/models'
 import { attentionItems } from '../domain/rules'
-import { quarantinePath } from '../dev/reviewPreviewPaths'
+import { divisionQuarantinePath, quarantinePath } from '../dev/reviewPreviewPaths'
+import { DivisionOperationalQuarantinePage } from '../presentation/pages/DivisionOperationalQuarantinePage'
 import { QuarantineQueuePage } from '../presentation/pages/QuarantineQueuePage'
 import { QuarantineRecordPage } from '../presentation/pages/QuarantineRecordPage'
 import { ReviewContext } from '../presentation/services/reviewServices'
@@ -42,6 +43,7 @@ function renderQueue(getWorkspace: ReviewPort['getWorkspace'] = async () => work
       <ReviewContext.Provider value={{ port, demo: true, clock: fixedClock('2026-10-21T10:00:00+05:30') }}>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
+              <Route path={divisionQuarantinePath} element={<DivisionOperationalQuarantinePage />} />
               <Route path={quarantinePath} element={<QuarantineQueuePage />} />
               <Route path={`${quarantinePath}/:quarantineId`} element={<QuarantineRecordPage />} />
             </Routes>
@@ -235,4 +237,17 @@ it('keeps a recorded Review release independent of pending Capture state and a m
   expect(unavailable).not.toHaveBeenCalled()
   expect(client.getMutationCache().getAll()).toEqual([])
   expect(preview).toEqual(before)
+})
+
+it('keeps both empty quarantine surfaces reachable without mixing record collections', async () => {
+  const { unavailable } = renderQueue(async () => ({ ...workspace, quarantine: [], divisionQuarantines: [] }), divisionQuarantinePath)
+  const user = userEvent.setup()
+  expect(await screen.findByText('No division quarantine records available')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Released pending ingest' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Ingestion quarantine' }))
+  expect(await screen.findByText('No quarantined items in your scope')).toBeVisible()
+  expect(screen.queryByRole('table', { name: 'Division operational status' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Operational quarantine' }))
+  expect(await screen.findByText('No division quarantine records available')).toBeVisible()
+  expect(unavailable).not.toHaveBeenCalled()
 })
