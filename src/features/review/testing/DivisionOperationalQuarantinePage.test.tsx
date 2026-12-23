@@ -52,6 +52,7 @@ it('reads recorded division status even when the separate operational record col
   ])
   expect(within(divisions).getAllByText('Normal Operations')).toHaveLength(3)
   expect(screen.getByText('No division quarantine records available')).toBeVisible()
+  expect(screen.getByText(/Operational assignment submission and release actions are unavailable/)).toBeVisible()
   expect(screen.queryByText(/QUA-002|Released pending ingest/)).not.toBeInTheDocument()
   expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: 'Refresh' })])
   expect(getWorkspace).toHaveBeenCalledTimes(1)

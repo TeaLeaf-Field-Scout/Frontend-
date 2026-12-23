@@ -181,7 +181,7 @@ export function RecoveryCodePage() {
   )
 }
 
-function NewPasswordFields({
+export function NewPasswordFields({
   register,
   errors,
 }: {

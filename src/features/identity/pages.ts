@@ -1,3 +1,5 @@
 export { LoginPage } from './presentation/pages/auth/LoginPage'
+export { MfaVerifyPage, MfaEnrollmentPage } from './presentation/pages/auth/MfaPages'
+export { ActivateAccountPage } from './presentation/pages/auth/ActivateAccountPage'
 export { RecoveryLayout } from './presentation/pages/auth/RecoveryLayout'
 export { ForgotPasswordPage, RecoveryCodePage, ResetPasswordPage, PasswordResetSuccessPage } from './presentation/pages/auth/RecoveryPages'

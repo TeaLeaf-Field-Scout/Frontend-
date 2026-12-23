@@ -9,14 +9,14 @@ const FEATURES = ['identity', 'capture', 'review', 'cases', 'analytics']
 
 /** Another feature may only be imported through its public API (`@/features/<name>`). */
 const noDeepFeatureImports = {
-  group: FEATURES.flatMap((feature) => [`@/features/${feature}/*`, `!@/features/${feature}/fixtures`, `!@/features/${feature}/http`, `!@/features/${feature}/pages`]),
+  group: FEATURES.flatMap((feature) => [`@/features/${feature}/*`, `!@/features/${feature}/fixtures`, `!@/features/${feature}/http`, `!@/features/${feature}/pages`, `!@/features/${feature}/administrationPages`]),
   message: 'Import other features through their public API (@/features/<name>), not their internals.',
 }
 
 const restrict = (...patterns) => ['error', { patterns }]
 
 export default defineConfig([
-  globalIgnores(['backups', 'dist', 'coverage', 'playwright-report', 'test-results']),
+  globalIgnores(['backups', 'pages-*.local', 'dist', 'coverage', 'playwright-report', 'test-results']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

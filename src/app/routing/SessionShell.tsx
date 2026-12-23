@@ -5,7 +5,7 @@ import { SIGNED_IN_HOME, useSession } from '@/features/identity'
 import { casesPaths } from '@/features/cases'
 import { AppLayout } from '../layouts/AppLayout'
 import { casesNavigation } from './casesRoutes'
-import type { RoleNavigation } from './navigation'
+import { ADMIN_NAVIGATION, type RoleNavigation } from './navigation'
 import { reviewPreviewNavigation } from './reviewPreview'
 
 const title = 'TeaLeaf Field Scout'
@@ -18,13 +18,13 @@ const navigation: RoleNavigation = {
 
 export function SessionShell() {
   const { session } = useSession()
-  const roleNavigation: RoleNavigation = {
-    groups: [
-      ...navigation.groups,
-      ...(session?.user.role === 'DISEASE_EXPERT' ? casesNavigation.groups : []),
-    ],
-  }
-  return <AppLayout navigation={roleNavigation} demo={session?.source === 'fixtures'} />
+  const menu: RoleNavigation =
+    session?.user.role === 'ADMINISTRATOR'
+      ? { ...ADMIN_NAVIGATION, groups: [...ADMIN_NAVIGATION.groups, ...navigation.groups] }
+      : session?.user.role === 'DISEASE_EXPERT'
+        ? { groups: [...navigation.groups, ...casesNavigation.groups] }
+        : navigation
+  return <AppLayout navigation={menu} demo={session?.source === 'fixtures'} />
 }
 
 export function HomePage() {
