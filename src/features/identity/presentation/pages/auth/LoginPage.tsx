@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import logoMark from '@/assets/brand/logo-mark.png'
+import { isAppError } from '@/shared/api'
 import { Banner, Button, Checkbox, PasswordField, TextField } from '@/shared/components'
 import { Icon, type IconName } from '@/shared/design-system'
 import type { AuthPort, RememberedUserIdPort } from '../../../application/ports'
@@ -82,6 +83,8 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
   const navigate = useNavigate()
   const { search, state } = useLocation()
   const [failure, setFailure] = useState<AuthFailure | null>(null)
+  const [authorizationRequired, setAuthorizationRequired] = useState(false)
+  const [enrollmentAuthorization, setEnrollmentAuthorization] = useState('')
   const [storedUserId] = useState(() => rememberedUserId?.load() ?? null)
   const [remember, setRemember] = useState(storedUserId !== null)
   const outcome = (state as AuthOutcomeState | null)?.outcome
@@ -94,26 +97,45 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
 
   const onSignIn = signInForm.handleSubmit(async (values) => {
     setFailure(null)
+    const grant = authorizationRequired ? enrollmentAuthorization.trim() : undefined
+    setEnrollmentAuthorization('')
     try {
       if (signInReporting) await signInReporting(values)
       else {
-        const result = await signIn(values)
+        const result = await signIn({ ...values, enrollmentAuthorization: grant })
         const next = new URLSearchParams(search).get('next')
         if (result.status === 'mfa_required') {
+          setAuthorizationRequired(false)
           update({ mfa: { challenge: result.challenge, next }, enrollment: null })
           await navigate('/login/verify')
           return
         }
         if (result.status === 'mfa_enrollment_required') {
+          setAuthorizationRequired(false)
           update({ enrollment: { enrollment: result.enrollment, next }, mfa: null })
           await navigate('/login/mfa-setup')
           return
         }
+        setAuthorizationRequired(false)
         if (remember) rememberedUserId?.save(normaliseCompanyUserId(values.userId))
         else rememberedUserId?.clear()
         setSession(result.session)
       }
     } catch (error) {
+      if (
+        isAppError(error) &&
+        error.code === 'MFA_ENROLLMENT_AUTHORIZATION_REQUIRED'
+      ) {
+        setAuthorizationRequired(true)
+        setFailure({
+          tone: 'warning',
+          title: 'Administrator enrollment authorization required',
+          message: 'Enter the one-time authorization sent to your verified company email.',
+          restart: false,
+        })
+        return
+      }
+      setAuthorizationRequired(false)
       signInForm.resetField('password')
       const userIdMessage = fieldErrorsOf(error).userId
       if (userIdMessage) {
@@ -199,6 +221,31 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
               error={signInForm.formState.errors.password?.message}
               {...signInForm.register('password')}
             />
+            {authorizationRequired && (
+              <>
+                <PasswordField
+                  label="Administrator enrollment authorization"
+                  appearance="auth"
+                  placeholder="Enter your one-time authorization"
+                  autoComplete="off"
+                  maxLength={43}
+                  aria-required
+                  value={enrollmentAuthorization}
+                  onChange={(event) => setEnrollmentAuthorization(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={() => {
+                    setEnrollmentAuthorization('')
+                    setAuthorizationRequired(false)
+                    setFailure(null)
+                  }}
+                >
+                  Cancel Administrator setup
+                </button>
+              </>
+            )}
             <div className={styles.options}>
               <Checkbox
                 label="Remember User ID"

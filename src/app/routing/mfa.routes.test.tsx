@@ -1,3 +1,4 @@
+import { AppProviders } from '../providers/AppProviders'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -14,7 +15,7 @@ const auth = vi.hoisted(() => ({
 
 vi.mock('../composition/identity', async (importOriginal) => ({
   ...await importOriginal<typeof import('../composition/identity')>(),
-  signIn: auth.signIn,
+  signIn: (await import('@/features/identity')).createSignIn(auth),
   mfaAuthentication: auth,
 }))
 
@@ -28,7 +29,7 @@ beforeEach(() => vi.resetAllMocks())
 
 function open(path = '/login') {
   const router = createMemoryRouter(createAppRoutes(), { initialEntries: [path] })
-  render(<RouterProvider router={router} />)
+  render(<AppProviders><RouterProvider router={router} /></AppProviders>)
   return { router, user: userEvent.setup() }
 }
 
@@ -66,8 +67,66 @@ test('keeps the challenge pending after a rejected code and signs in after verif
   expect(code).toHaveValue('')
   await user.type(code, '654321')
   await user.click(screen.getByRole('button', { name: 'Verify' }))
-  expect(await screen.findByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' })).toBeVisible()
   expect(auth.verifyMfa).toHaveBeenLastCalledWith(challenge, '654321')
+})
+
+test('signs a non-Administrator web user in directly without opening MFA pages', async () => {
+  auth.signIn.mockResolvedValue({
+    status: 'signed_in',
+    session: {
+      user: { ...session.user, role: 'SUPERVISOR' },
+      source: 'fixtures',
+      signedInAt: '2026-01-01T00:00:00.000Z',
+    },
+  })
+  const { router, user } = open()
+  await submitPassword(user)
+
+  expect(await screen.findByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
+  expect(router.state.location.pathname).toBe('/home')
+  expect(auth.verifyMfa).not.toHaveBeenCalled()
+  expect(auth.startMfaEnrollment).not.toHaveBeenCalled()
+})
+
+test('asks for an enrollment grant only after verified credentials and keeps it transient', async () => {
+  auth.signIn.mockRejectedValueOnce(
+    new AppError('forbidden', 'Authorization required', {
+      status: 403,
+      code: 'MFA_ENROLLMENT_AUTHORIZATION_REQUIRED',
+    }),
+  )
+  auth.signIn.mockResolvedValueOnce({
+    status: 'mfa_enrollment_required',
+    enrollment: { enrollmentId: 'test-enrollment' },
+  })
+  const { router, user } = open()
+  await user.type(
+    await screen.findByRole('textbox', { name: 'Company User ID' }),
+    session.user.id,
+  )
+  await user.type(screen.getByLabelText('Password'), 'example form input')
+  expect(
+    screen.queryByLabelText('Administrator enrollment authorization'),
+  ).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Log In' }))
+
+  const grant = await screen.findByLabelText(
+    'Administrator enrollment authorization',
+  )
+  expect(grant).toHaveAttribute('type', 'password')
+  await user.type(grant, 'synthetic-one-time-grant')
+  await user.click(screen.getByRole('button', { name: 'Log In' }))
+
+  expect(auth.signIn).toHaveBeenLastCalledWith({
+    userId: session.user.id,
+    password: 'example form input',
+    enrollmentAuthorization: 'synthetic-one-time-grant',
+  })
+  expect(router.state.location.pathname).toBe('/login/mfa-setup')
+  expect(screen.queryByLabelText('Administrator enrollment authorization')).toBeNull()
+  expect(localStorage.length).toBe(0)
+  expect(sessionStorage.length).toBe(0)
 })
 
 test('requires recovery-code acknowledgement before finishing enrollment', async () => {
@@ -87,6 +146,6 @@ test('requires recovery-code acknowledgement before finishing enrollment', async
   expect(sessionStorage.length).toBe(0)
   await user.click(screen.getByRole('checkbox', { name: 'I have saved my recovery codes' }))
   await user.click(continueButton)
-  expect(await screen.findByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' })).toBeVisible()
   expect(auth.confirmMfaEnrollment).toHaveBeenCalledWith(enrollment, '123456')
 })

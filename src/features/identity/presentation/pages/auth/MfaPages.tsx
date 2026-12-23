@@ -34,7 +34,7 @@ export function MfaVerifyPage({ verifyMfa }: Pick<AuthPort, 'verifyMfa'>) {
       const session = await verifyMfa(pending.challenge, code)
       flow.clear()
       setSession(session)
-      navigate(signInDestination(pending.next), { replace: true })
+      navigate(signInDestination(pending.next ?? (session.user.role === 'ADMINISTRATOR' ? '/admin' : null)), { replace: true })
     } catch (error) {
       resetField('code')
       const fieldMessage = fieldErrorsOf(error).code
@@ -147,7 +147,7 @@ export function MfaEnrollmentPage({ startMfaEnrollment, confirmMfaEnrollment }: 
     flow.clear()
     if (session) {
       setSession(session)
-      navigate(signInDestination(next), { replace: true })
+      navigate(signInDestination(next ?? (session.user.role === 'ADMINISTRATOR' ? '/admin' : null)), { replace: true })
     } else navigate('/login', { replace: true, state: { outcome: 'mfa_enrolled' } satisfies AuthOutcomeState })
   }
 

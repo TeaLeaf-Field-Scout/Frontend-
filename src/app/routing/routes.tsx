@@ -3,7 +3,8 @@ import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
 import { createAdministration, IdentityServicesContext, AuthFlowProvider, SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
-import { accountActivation, mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
+import { accountActivation, endLiveSession, mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
+import { clearAccessToken, validateLiveCurrentUser } from '@/features/identity/http'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
 import { HomePage, SessionShell } from './SessionShell'
@@ -96,7 +97,8 @@ function appRoutes(): RouteObject[] {
     },
     ...createAnalyticsRoutes(),
     // Keep the existing read-only fixture workspace and its navigation isolated.
-    ...(import.meta.env.DEV ? [
+    ...(import.meta.env.DEV &&
+    import.meta.env.VITE_DATA_SOURCE === 'fixtures' ? [
       {
         element: <AppLayout navigation={reviewPreviewNavigation} />,
         children: reviewPreviewRoutes,
@@ -164,7 +166,7 @@ function appRoutes(): RouteObject[] {
 export function createAppRoutes(): RouteObject[] {
   return [
     {
-      element: <SessionProvider><AuthFlowProvider>
+      element: <SessionProvider endLiveSession={endLiveSession} clearSessionToken={clearAccessToken} validateSession={validateLiveCurrentUser}><AuthFlowProvider>
         <IdentityServicesContext.Provider value={administration}><Outlet /></IdentityServicesContext.Provider>
       </AuthFlowProvider></SessionProvider>,
       children: appRoutes(),

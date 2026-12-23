@@ -3,6 +3,7 @@ import type { Session } from '../../domain/session'
 
 interface SessionContextValue {
   session: Session | null
+  endLiveSession?: (session: Session) => Promise<void>
   setSession(session: Session | null): void
 }
 
@@ -15,7 +16,13 @@ export function useSession() {
   return {
     ...context,
     state: session ? { status: 'signed_in' as const, session } : { status: 'signed_out' as const },
-    signOut: () => setSession(null),
+    async signOut() {
+      try {
+        if (session?.source === 'api') await context.endLiveSession?.(session)
+      } finally {
+        setSession(null)
+      }
+    },
     expire: () => setSession(null),
     updateUser: (changes: Pick<Session['user'], 'fullName'>) => {
       if (session) setSession({ ...session, user: { ...session.user, ...changes } })

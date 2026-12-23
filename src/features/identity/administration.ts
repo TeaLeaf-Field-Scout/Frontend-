@@ -8,9 +8,10 @@ import { createHttpAccountAdapter, createHttpIdentityAdminAdapter } from './infr
 import { createPendingAccessGrantAdapter } from './infrastructure/pendingAccessGrantAdapter'
 import { createPendingAuditLogAdapter, createPendingConfigurationAdapter } from './infrastructure/pendingConfigurationAdapters'
 import type { IdentityServices } from './presentation/services/identityServices'
+import { getAccessToken } from './infrastructure/httpAuthAdapter'
 
 export function createAdministration(): IdentityServices {
-  const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken: () => null })
+  const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken })
   return assembleAdministration({
     admin: createHttpIdentityAdminAdapter(http),
     account: createHttpAccountAdapter(http),
