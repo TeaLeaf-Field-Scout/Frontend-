@@ -37,6 +37,7 @@ export function ProfilePage() {
   usePageBreadcrumbs([{ label: 'Account' }, { label: 'My Profile' }])
   const session = useCurrentSession()
   const { signOut } = useSession()
+  const toast = useToast()
   const navigate = useNavigate()
   const query = useProfile(session.user.id)
   const location = useLocation()
@@ -46,7 +47,11 @@ export function ProfilePage() {
 
   async function onSignOut() {
     setSigningOut(true)
-    await signOut()
+    try {
+      await signOut()
+    } catch {
+      toast.show({ tone: 'error', title: 'Signed out locally. Server session revocation could not be confirmed.' })
+    }
     navigate('/login', { replace: true })
   }
 
@@ -61,6 +66,7 @@ export function ProfilePage() {
           </Button>
         }
       />
+      {session.source === 'api' && !query.data && <SecurityCard userId={session.user.id} focusRequest={securityRequest} />}
       <QueryBoundary query={query}>{(profile) => <ProfileView profile={profile} securityRequest={securityRequest} />}</QueryBoundary>
     </div>
   )
@@ -176,6 +182,9 @@ function SecurityCard({ userId, focusRequest }: { userId: string; focusRequest: 
     sectionRef.current.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
   }, [focusRequest])
   const change = useChangePassword(userId)
+  const { session, expire } = useSession()
+  const navigate = useNavigate()
+  const toast = useToast()
   const [result, setResult] = useState<{ ok: true } | { ok: false; error: unknown } | null>(null)
   const {
     register,
@@ -195,6 +204,12 @@ function SecurityCard({ userId, focusRequest }: { userId: string; focusRequest: 
       {
         onSuccess: () => {
           reset()
+          if (session?.source === 'api') {
+            expire()
+            toast.show({ tone: 'success', title: 'Password changed. Sign in again.' })
+            navigate('/login', { replace: true })
+            return
+          }
           setResult({ ok: true })
         },
         onError: (error) => {

@@ -8,7 +8,7 @@ import type { AuthPort, RememberedUserIdPort, SessionPersistencePort } from './p
 export type SignIn = (credentials: SignInCredentials) => Promise<SignInResult>
 
 export function createSignIn<Result = SignInResult>(auth: { signIn: (credentials: SignInCredentials) => Promise<Result> }): (credentials: SignInCredentials) => Promise<Result> {
-  return ({ userId, password }) => auth.signIn({ userId: normaliseCompanyUserId(userId), password })
+  return (credentials) => auth.signIn({ ...credentials, userId: normaliseCompanyUserId(credentials.userId) })
 }
 
 export interface SignInOptions {
@@ -51,7 +51,7 @@ export function createAuthUseCases(
     async signIn(credentials, options, signal) {
       rejectField('userId', userIdError(credentials.userId))
       const userId = normaliseCompanyUserId(credentials.userId)
-      const result = await auth.signIn({ userId, password: credentials.password }, signal)
+      const result = await auth.signIn({ ...credentials, userId }, signal)
       // The password step succeeded, so the preference applies. A failed attempt changes nothing.
       if (options.rememberUserId) remembered.save(userId)
       else remembered.clear()
