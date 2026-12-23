@@ -5,14 +5,18 @@ import {
   CORRECTION_STATUS_LABEL,
   DECISION_OUTCOME_LABEL,
   QUARANTINE_STATE_LABEL,
+  OPERATIONAL_STATUS_LABEL,
   REVIEW_STATUS_LABEL,
   type CorrectionStatus,
   type DecisionOutcome,
   type QuarantineState,
+  type DivisionOperationalStatus,
+  type DivisionQuarantine,
   type ReferralCaseStatus,
   type ReferralLinkStatus,
   type ReviewStatus,
 } from '../../domain/models'
+import { notRecorded } from './format'
 
 /** REV-02 status chip colours. */
 const REVIEW_TONE: Record<ReviewStatus, BadgeTone> = {
@@ -84,6 +88,18 @@ const QUARANTINE_TONE: Record<QuarantineState, BadgeTone> = {
 export function QuarantineBadge({ state }: { state: QuarantineState }) {
   if (!Object.hasOwn(QUARANTINE_STATE_LABEL, state)) return <Badge tone="neutral">Unknown state</Badge>
   return <Badge tone={QUARANTINE_TONE[state]}>{QUARANTINE_STATE_LABEL[state]}</Badge>
+}
+
+export function DivisionOperationalStatusBadge({ status }: { status: DivisionOperationalStatus }) {
+  return Object.hasOwn(OPERATIONAL_STATUS_LABEL, status)
+    ? <Badge tone={status === 'restricted' ? 'danger' : 'success'}>{OPERATIONAL_STATUS_LABEL[status]}</Badge>
+    : <>{notRecorded}</>
+}
+
+export function DivisionQuarantineStatusBadge({ status }: { status: DivisionQuarantine['status'] }) {
+  if (status === 'Active') return <Badge tone="warning">Active</Badge>
+  if (status === 'Released') return <Badge tone="neutral">Released</Badge>
+  return <>{notRecorded}</>
 }
 
 /** Loading / error wrapper for Review queries. */

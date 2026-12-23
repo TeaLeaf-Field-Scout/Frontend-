@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
 import { assignmentDetailSegment, assignmentDraftEditSegment, assignmentDraftSegment, assignmentListPath, assignmentSegment } from '@/features/review/assignment/dev/assignmentPreviewPaths'
 import { archivedObservationOrigin, observationNavigationState, queueReturnState } from '@/features/review/dev/observationQueueNavigation'
+import { quarantineAssignmentDetailSegment, quarantineAssignmentFormSegment, quarantineAssignmentHistorySegment, quarantineBreadcrumbs, quarantineDetailSegment } from '@/features/review/dev/quarantinePreviewPaths'
 import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
@@ -77,7 +78,7 @@ export const reviewPreviewNavigation: RoleNavigation = {
           label: 'Quarantine',
           to: divisionQuarantinePath,
           icon: 'archive',
-          end: true,
+          end: false,
           activePaths: [quarantinePath],
         },
         {
@@ -162,6 +163,19 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
           ],
         } satisfies RouteHandle,
       },
+      ...([
+        [quarantineDetailSegment, 'detail'],
+        [quarantineAssignmentFormSegment, 'form'],
+        [quarantineAssignmentDetailSegment, 'assignment'],
+        [quarantineAssignmentHistorySegment, 'history'],
+      ] as const).map(([path, surface]): RouteObject => ({
+        path,
+        lazy: async () => {
+          const { OperationalQuarantineDetailsPage } = await import('@/features/review/presentation/pages/OperationalQuarantineDetailsPage')
+          return { Component: () => createElement(OperationalQuarantineDetailsPage, { surface }) }
+        },
+        handle: { breadcrumbs: ({ quarantineId, assignmentId }) => quarantineBreadcrumbs(quarantineId, surface, assignmentId) } satisfies RouteHandle,
+      })),
       {
         path: historySegment,
         lazy: async () => {

@@ -175,7 +175,7 @@ function Queue({ observations, archived, estateIds, divisions, preview }: {
       )}
       <Card {...tabPanelProps(tabId, tab)}>
         <div className={styles.filterBar}>
-          <SearchInput label="Search observations" placeholder="Search by observation ID or field worker" width={420} value={search} onChange={(event) => updateContext({ search: event.target.value })} />
+          <SearchInput label="Search observations" placeholder="Search by observation ID or field worker" width="min(420px, 100%)" value={search} onChange={(event) => updateContext({ search: event.target.value })} />
           <FilterSelect label="Division" value={division} onChange={(division) => updateContext({ division })} options={[{ value: 'all', label: 'All' }, ...divisions.map((item) => ({ value: item.id, label: item.name }))]} />
           <FilterSelect label="Disease" value={disease} onChange={(disease) => updateContext({ disease })} options={[{ value: 'all', label: 'All' }, ...diseases.map(([id, name]) => ({ value: id, label: name }))]} />
           <FilterSelect label="Field worker" value={worker} onChange={(worker) => updateContext({ worker })} options={[{ value: 'all', label: 'All' }, ...workers.map(([id, name]) => ({ value: id, label: name }))]} />
