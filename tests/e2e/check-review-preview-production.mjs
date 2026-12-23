@@ -16,6 +16,10 @@ const previewPaths = [
   '/dev/reviews/quarantine',
   '/dev/reviews/quarantine/QUA-002',
   '/dev/reviews/division-quarantine',
+  '/dev/reviews/division-quarantine/DQ-TEST',
+  '/dev/reviews/division-quarantine/DQ-TEST/assignment/new',
+  '/dev/reviews/division-quarantine/DQ-TEST/assignments/ASG-TEST',
+  '/dev/reviews/division-quarantine/DQ-TEST/assignments/ASG-TEST/history',
   '/dev/reviews/history',
   '/dev/reviews/history?section=assignments',
   '/dev/reviews/assignments',
@@ -57,7 +61,12 @@ const previewMarkers = [
   'Recorded case links and diagnoses for referrals in your workspace.',
   'REF-042',
   'Ingestion Quarantine Queue',
-  'Recorded division status and quarantine records available in this fixture workspace.',
+  'Review current division operating status and recorded quarantine periods in this fixture workspace.',
+  'Full quarantine details, related Quarantine Assignments and release actions are unavailable in this preview.',
+  'Operational assignment submission and release actions are unavailable in this preview.',
+  'Quarantine Assignment Preview',
+  'Quarantine Assignment History',
+  'Quarantine release execution is unavailable in this preview.',
   'No division quarantine records available',
   'This record could not be uniquely resolved in the preview workspace.',
   'Recorded intake and decision states for quarantined offline items.',
@@ -82,7 +91,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir(outDir, { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|OperationalQuarantineDetailsPage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join(outDir, relativePath), 'utf8')
   for (const marker of previewMarkers) {
@@ -124,7 +133,7 @@ try {
   await page.getByRole('link', { name: 'Go home', exact: true }).click()
   await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
   await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
-  console.log('Production Login, guarded Home redirect and all 27 fallbacks verified in Chromium.')
+  console.log(`Production Login, guarded Home redirect and all ${previewPaths.length} fallbacks verified in Chromium.`)
 } finally {
   await browser?.close()
   await server.close()

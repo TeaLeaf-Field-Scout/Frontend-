@@ -13,6 +13,43 @@
   overflow-wrap: anywhere;
 }
 
+.page [role='region']:has(> table) {
+  container-type: inline-size;
+}
+
+.operationalQuarantine table {
+  min-inline-size: 520px;
+}
+
+.operationalQuarantine td:not([colspan]) {
+  padding-block: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  min-inline-size: 12ch;
+  max-inline-size: 24ch;
+}
+
+.page [role='region']:has(> table) td[colspan] > div {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100cqi;
+}
+
+.quarantineTableNote {
+  margin: 0;
+  font: 400 14px/1.45 var(--tl-font-family);
+  color: var(--tl-text-muted);
+}
+
+.quarantineContent {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quarantineContent .idLink {
+  overflow-wrap: anywhere;
+}
+
 /* REV-01 KPI row: five cards. */
 .kpiRow {
   display: grid;
@@ -27,10 +64,16 @@
 }
 
 .kpiLink {
-  display: block;
+  display: flex;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
   border-radius: var(--tl-radius-card-lg);
+}
+
+.kpiLink > section {
+  width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .kpiLink:focus-visible {

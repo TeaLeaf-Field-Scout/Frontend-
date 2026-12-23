@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
-  Button, ButtonLink, Card, DescriptionList, SelectField, TextAreaField, TextField,
+  Button, ButtonLink, Card, Checkbox, DescriptionList, SelectField, TextAreaField, TextField,
 } from '@/shared/components'
 import {
   draftPriorities, draftTypes, initialDraftFields, inspectionTopics, selectedDraftScope,
@@ -11,11 +11,12 @@ import styles from './AssignmentDraftForm.module.css'
 type AssignmentDraftFormProps = {
   options: AssignmentDraftOptions
   returnPath: string
-} & ({ mode?: 'create'; initialFields?: never } | { mode: 'edit'; initialFields: AssignmentDraftFields })
+} & ({ mode?: 'create'; initialFields?: never; quarantine?: { estateId: string; divisionId: string; focus?: string; window?: string } }
+  | { mode: 'edit'; initialFields: AssignmentDraftFields; quarantine?: never })
 
-export function AssignmentDraftForm({ options, returnPath, mode = 'create', initialFields = initialDraftFields }: AssignmentDraftFormProps) {
+export function AssignmentDraftForm({ options, returnPath, mode = 'create', initialFields = initialDraftFields, quarantine }: AssignmentDraftFormProps) {
   const editing = mode === 'edit'
-  const [fields, setFields] = useState(initialFields)
+  const [fields, setFields] = useState(() => quarantine ? { ...initialFields, estateId: quarantine.estateId, divisionId: quarantine.divisionId } : initialFields)
   const [validation, setValidation] = useState<{ firstInvalid?: string }>()
   const form = useRef<HTMLFormElement>(null)
   const nextInputKey = useRef(initialFields.inputs.reduce((next, { key }) => Math.max(next, key + 1), 0))
@@ -64,7 +65,7 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
       <Card title="Assignment details">
         <div className={styles.fields}>
           <div className={styles.grid}>
-            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type} disabled={editing}
+            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type} disabled={editing || !!quarantine}
               onChange={(event) => update({ type: event.target.value, category: '', inputs: [], title: '', instructions: '' })} />
             {fields.type === 'task' && <SelectField name="category" label="Task category" required options={taskCategories}
               placeholder="Select a task category" value={fields.category} error={errors.category} disabled={editing}
@@ -74,6 +75,11 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
             onChange={(event) => update({ title: event.target.value })} />
           <TextAreaField name="instructions" label="Supervisor instructions" required value={fields.instructions} error={errors.instructions}
             onChange={(event) => update({ instructions: event.target.value })} />
+          {quarantine && <>
+            <TextAreaField name="objective" label="Assignment objective" hint="Optional preview input. Quarantine-specific validation is unavailable." />
+            <TextField name="inspectionFocus" label="Inspection focus" defaultValue={quarantine.focus ?? ''} />
+            <TextField name="monitoringWindow" label="Monitoring window" defaultValue={quarantine.window ?? ''} />
+          </>}
           <div className={styles.grid}>
             <SelectField name="priority" label="Priority" required options={draftPriorities} placeholder="Select a priority"
               value={fields.priority} error={errors.priority} onChange={(event) => update({ priority: event.target.value })} />
@@ -86,11 +92,11 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
         <div className={styles.fields}>
           <div className={styles.grid}>
             <SelectField name="estateId" label="Estate" required options={options} placeholder="Select an estate"
-              value={fields.estateId} error={errors.estateId}
+              value={fields.estateId} error={errors.estateId} disabled={!!quarantine}
               hint={options.length ? undefined : 'No estates are available in this preview scope.'}
               onChange={(event) => update({ estateId: event.target.value, divisionId: '', workerId: '' })} />
             <SelectField name="divisionId" label="Division" required options={divisions} placeholder="Select a division"
-              value={fields.divisionId} error={errors.divisionId} disabled={divisions.length === 0}
+              value={fields.divisionId} error={errors.divisionId} disabled={!!quarantine || divisions.length === 0}
               hint={!estate ? 'Select an estate first.' : divisions.length === 0 ? 'No divisions are available for this estate.' : undefined}
               onChange={(event) => chooseDivision(event.target.value)} />
             <SelectField name="workerId" label="Field worker (optional)" options={[{ value: '', label: 'Unassigned' }, ...workers]}
@@ -134,14 +140,16 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
           </div>
         </Card>
       )}
+      {quarantine && <Checkbox label="Supervisor authorization" disabled description="Operational authorization is unavailable in this preview." />}
       <div className={styles.actions}>
         <Button type="submit">Validate draft preview</Button>
+        {quarantine && <Button type="button" disabled>Review &amp; assign (unavailable)</Button>}
         <ButtonLink to={returnPath} variant="secondary">
-          {editing ? 'Discard changes and return to Assignment Details' : 'Return to Assignment List'}
+          {quarantine ? 'Discard changes and return to Quarantine Details' : editing ? 'Discard changes and return to Assignment Details' : 'Return to Assignment List'}
         </ButtonLink>
       </div>
       <div role="status">
-        {validation && !validation.firstInvalid && 'Preview validation passed. This form is temporary.'}
+        {validation && !validation.firstInvalid && (quarantine ? 'Existing assignment draft fields passed local validation. Quarantine-specific validation and operational submission are unavailable.' : 'Preview validation passed. This form is temporary.')}
       </div>
     </form>
   )
