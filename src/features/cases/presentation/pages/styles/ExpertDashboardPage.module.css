@@ -1,0 +1,41 @@
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  gap: 16px;
+}
+
+.dashboardGrid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap:20px;
+  align-items: start;
+}
+
+.referralContent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1439px) {
+  .kpiGrid {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+}
+
+@media (max-width: 899px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+
+  .dashboardGrid {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .kpiGrid {
+    grid-template-columns: minmax(0,1fr);
+  }
+}

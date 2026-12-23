@@ -13,6 +13,8 @@ import {
 } from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
 import { RequireRole } from './sessionGuards'
+import { casesRoutes } from './casesRoutes'
+
 
 function appRoutes(): RouteObject[] {
   return [
@@ -44,6 +46,7 @@ function appRoutes(): RouteObject[] {
       ],
     },
     ...createAnalyticsRoutes(),
+    ...casesRoutes,
     // Keep the existing read-only fixture workspace and its navigation isolated.
     ...(import.meta.env.DEV ? [
       {

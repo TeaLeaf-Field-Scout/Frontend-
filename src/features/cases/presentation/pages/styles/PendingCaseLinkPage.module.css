@@ -1,0 +1,25 @@
+
+.referralGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.actionContent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.actionContent p {
+  margin: 0;
+  color: var(--tl-text-muted);
+  font: 400 14px/1.5 var(--tl-font-family);
+}
+
+@media (max-width: 899px) {
+  .referralGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

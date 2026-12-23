@@ -80,6 +80,7 @@ export const casesPaths = {
   history: `${CASES_BASE_PATH}/history`,
   assistant: `${CASES_BASE_PATH}/assistant`,
   assistantDisease: (diseaseId: string) => `${CASES_BASE_PATH}/assistant/${encodeURIComponent(diseaseId)}`,
+  referrals: `${CASES_BASE_PATH}/referrals`,
   referral: (referralId: string) => `${CASES_BASE_PATH}/referrals/${encodeURIComponent(referralId)}`,
   case: (caseId: string) => `${CASES_BASE_PATH}/${encodeURIComponent(caseId)}`,
   evidence: (caseId: string) => `${CASES_BASE_PATH}/${encodeURIComponent(caseId)}/evidence`,

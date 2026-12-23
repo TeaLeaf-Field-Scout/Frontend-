@@ -1,0 +1,47 @@
+
+.filterToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.resultSummary {
+  margin: 0 0 12px;
+  font: 400 13px/1.4 var(--tl-font-family);
+  color: var(--tl-text-muted);
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  font: 500 13px/1.4 var(--tl-font-family);
+  color: var(--tl-text-muted);
+}
+
+.paginationActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 899px) {
+  .filterToolbar {
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 599px) {
+  .pagination {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .paginationActions {
+    justify-content: space-between;
+  }
+}
