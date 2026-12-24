@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { contractPending, type HttpClient } from '@/shared/api'
 import type { AccountPort, IdentityAdminPort } from '../application/ports'
 
@@ -34,12 +35,13 @@ export function createHttpIdentityAdminAdapter(http: HttpClient): IdentityAdminP
 }
 
 export function createHttpAccountAdapter(http: HttpClient): AccountPort {
-  void http
   const pending = (operation: string) => async () => contractPending(`identity.account.${operation}`)
   return {
     getProfile: pending('profile.get'),
     updateProfile: pending('profile.update'),
-    changePassword: pending('password.change'),
+    async changePassword(_userId, { currentPassword, newPassword }) {
+      await http.post('/api/v1/auth/password/change', { currentPassword, newPassword }, z.unknown())
+    },
     setNotificationPreference: pending('notifications.update'),
   }
 }

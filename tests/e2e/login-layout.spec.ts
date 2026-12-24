@@ -6,6 +6,7 @@ const appURL = registerTestServer(test)
 const VIEWPORTS: ReadonlyArray<[number, number]> = [
   [320, 640],
   [375, 812],
+  [390, 844],
   [430, 932],
   [768, 1024],
   [1024, 768],
@@ -122,7 +123,7 @@ test('startup opens Login and supports keyboard-only submission', async ({ page 
   await expect(userId).toHaveValue(' usr-123 ')
   await expect(submit).toBeEnabled()
   await expect(page).toHaveURL(/\/login$/)
-  expect(authenticationRequests).toEqual([])
+  expect(authenticationRequests).toEqual(['http://localhost:3001/api/v1/auth/login'])
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
 })
 
