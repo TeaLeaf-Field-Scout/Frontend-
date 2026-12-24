@@ -19,7 +19,6 @@ import { newIdempotencyKey } from '@/shared/api'
 import type {
   CatalogDiseaseDetail,
   CatalogVersionSummary,
-  DiseaseReferenceImage,
   DiseaseSymptom,
   CasesWorkspace,
 } from '../../domain/models'
@@ -27,9 +26,16 @@ import type {
 import { canPublishCatalogDraft } from '../../domain/rules'
 
 import {
+  casesErrorText,
   casesPaths,
   formatCaseDateTime,
 } from '../components/format'
+import {
+  parseReferenceImages,
+  parseSymptoms,
+  serializeReferenceImages,
+  serializeSymptoms,
+} from '../components/catalogFormat'
 
 import {
   CatalogStatusBadge,
@@ -50,6 +56,8 @@ interface SymptomRow extends DiseaseSymptom {
   diseaseNames: string[]
 }
 
+const DEFAULT_FILTER = 'all' as const
+
 const CATALOG_TABS = [
   { id: 'diseases', label: 'Diseases' },
   { id: 'symptoms', label: 'Symptoms' },
@@ -57,60 +65,11 @@ const CATALOG_TABS = [
 ] as const
 
 const DISEASE_FILTERS = [
-  { value: 'all', label: 'All statuses' },
+  { value: DEFAULT_FILTER, label: 'All statuses' },
   { value: 'active', label: 'Active' },
   { value: 'draft', label: 'Draft' },
   { value: 'inactive', label: 'Inactive' },
 ] as const
-
-function symptomText(symptoms: readonly DiseaseSymptom[]) {
-  return symptoms
-    .map((symptom) =>
-      `${symptom.id} | ${symptom.name} | ${symptom.description ?? ''}`,
-    )
-    .join('\n')
-}
-
-function referenceImageText(images: readonly DiseaseReferenceImage[]) {
-  return images
-    .map((image) => `${image.url} | ${image.caption ?? ''}`)
-    .join('\n')
-}
-
-function parseSymptoms(value: string): DiseaseSymptom[] {
-  return value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [id, name, description] = line.split('|').map((part) => part.trim())
-
-      return {
-        id,
-        name,
-        ...(description ? { description } : {}),
-      }
-    })
-}
-
-function parseReferenceImages(
-  value: string,
-  diseaseId: string,
-): DiseaseReferenceImage[] {
-  return value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const [url, caption] = line.split('|').map((part) => part.trim())
-
-      return {
-        id: `${diseaseId}-REF-${index + 1}`,
-        url,
-        ...(caption ? { caption } : {}),
-      }
-    })
-}
 
 /**
  * CASE-07: Disease Catalog.
@@ -225,8 +184,8 @@ function DiseaseCatalogContent({
     setDraftDiseaseId(target.id)
     setDraftName(revision.name)
     setDraftSummary(revision.summary)
-    setDraftSymptoms(symptomText(revision.symptoms))
-    setDraftImages(referenceImageText(revision.referenceImages))
+    setDraftSymptoms(serializeSymptoms(revision.symptoms))
+    setDraftImages(serializeReferenceImages(revision.referenceImages))
     setDraftError('')
     setDraftOpen(true)
   }
@@ -264,9 +223,7 @@ function DiseaseCatalogContent({
 
       setDraftOpen(false)
     } catch (error) {
-      setDraftError(
-        error instanceof Error ? error.message : 'Unable to save catalog draft.',
-      )
+      setDraftError(casesErrorText(error))
     }
   }
 
@@ -286,9 +243,7 @@ function DiseaseCatalogContent({
       setReleaseNotes('')
       setPublishAcknowledged(false)
     } catch (error) {
-      setPublishError(
-        error instanceof Error ? error.message : 'Unable to publish catalog version.',
-      )
+      setPublishError(casesErrorText(error))
     }
   }
 

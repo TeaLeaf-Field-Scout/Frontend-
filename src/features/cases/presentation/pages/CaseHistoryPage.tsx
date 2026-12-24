@@ -33,18 +33,21 @@ type HistoryCase = CaseRecord & {
   diagnosis: CaseDiagnosis
 }
 
+const DEFAULT_FILTER = 'all' as const
+
 const STATUS_OPTIONS = [
-  { value: 'all', label: 'All statuses' },
+  { value: DEFAULT_FILTER, label: 'All statuses' },
   { value: 'diagnosed', label: 'Diagnosed' },
   { value: 'closed', label: 'Closed' },
 ] as const
 
 const ESTATE_OPTIONS = [
-  { value: 'all', label: 'All estates' },
+  { value: DEFAULT_FILTER, label: 'All estates' },
   { value: 'EST-001', label: 'EST-001' },
   { value: 'EST-002', label: 'EST-002' },
 ] as const
 
+/** Type guard matching finalized cases (diagnosed or closed) with an official diagnosis. */
 function isHistoryCase(record: CaseRecord): record is HistoryCase {
   return (
     (record.status === 'diagnosed' || record.status === 'closed') &&

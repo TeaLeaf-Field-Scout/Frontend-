@@ -1,3 +1,4 @@
+
 import type { RouteObject } from 'react-router'
 import { casesPaths } from '@/features/cases'
 import { CasesShell } from './CasesShell'
@@ -29,6 +30,11 @@ export const casesNavigation: RoleNavigation = {
           label: 'Disease Catalog',
           to: casesPaths.catalog,
           icon: 'book',
+        },
+        {
+          label: 'AI Assistant',
+          to: casesPaths.assistant,
+          icon: 'flask',
         },
         {
           label: 'Case History',
@@ -93,6 +99,22 @@ export const casesRoutes: RouteObject[] = [
         lazy: async () => {
           const { DiseaseDetailPage } = await import('@/features/cases/pages')
           return { Component: DiseaseDetailPage }
+        },
+      },
+
+      // AI Assistant routes
+      {
+        path: 'assistant',
+        lazy: async () => {
+          const { AiAssistantPage } = await import('@/features/cases/pages')
+          return { Component: AiAssistantPage }
+        },
+      },
+      {
+        path: 'assistant/:diseaseId',
+        lazy: async () => {
+          const { AiAssistantPage } = await import('@/features/cases/pages')
+          return { Component: AiAssistantPage }
         },
       },
 

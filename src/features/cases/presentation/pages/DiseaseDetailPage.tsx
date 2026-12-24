@@ -18,7 +18,6 @@ import type { DiseaseId } from '@/shared/types'
 import type {
   CatalogDiseaseDetail,
   CasesWorkspace,
-  DiseaseReferenceImage,
   DiseaseSymptom,
 } from '../../domain/models'
 
@@ -27,6 +26,12 @@ import {
   casesErrorText,
   formatCaseDateTime,
 } from '../components/format'
+import {
+  parseReferenceImages,
+  parseSymptoms,
+  serializeReferenceImages,
+  serializeSymptoms,
+} from '../components/catalogFormat'
 
 import {
   CatalogStatusBadge,
@@ -45,61 +50,6 @@ import {
 } from '../services/queries'
 
 import styles from './styles/DiseaseDetailPage.module.css'
-
-function serializeSymptoms(symptoms: readonly DiseaseSymptom[]) {
-  return symptoms
-    .map((symptom) =>
-      `${symptom.id} | ${symptom.name} | ${symptom.description ?? ''}`,
-    )
-    .join('\n')
-}
-
-function serializeImages(images: readonly DiseaseReferenceImage[]) {
-  return images
-    .map((image) =>
-      `${image.id} | ${image.url} | ${image.caption ?? ''}`,
-    )
-    .join('\n')
-}
-
-function parseSymptoms(value: string): DiseaseSymptom[] {
-  return value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [id, name, description] = line
-        .split('|')
-        .map((part) => part.trim())
-
-      return {
-        id,
-        name,
-        ...(description ? { description } : {}),
-      }
-    })
-}
-
-function parseImages(
-  value: string,
-  diseaseId: string,
-): DiseaseReferenceImage[] {
-  return value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const [id, url, caption] = line
-        .split('|')
-        .map((part) => part.trim())
-
-      return {
-        id: id || `${diseaseId}-REF-${index + 1}`,
-        url,
-        ...(caption ? { caption } : {}),
-      }
-    })
-}
 
 /**
  * CASE-08: Disease Detail.
@@ -165,7 +115,7 @@ function DiseaseDetailContent({
     setDraftName(revision.name)
     setDraftSummary(revision.summary)
     setDraftSymptoms(serializeSymptoms(revision.symptoms))
-    setDraftImages(serializeImages(revision.referenceImages))
+    setDraftImages(serializeReferenceImages(revision.referenceImages, true))
     setDraftError('')
     setEditOpen(true)
   }
@@ -188,7 +138,7 @@ function DiseaseDetailContent({
         name: draftName.trim(),
         summary: draftSummary.trim(),
         symptoms,
-        referenceImages: parseImages(draftImages, disease.id),
+        referenceImages: parseReferenceImages(draftImages, disease.id, true),
       })
 
       setEditOpen(false)
