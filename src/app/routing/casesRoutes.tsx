@@ -25,6 +25,16 @@ export const casesNavigation: RoleNavigation = {
           to: casesPaths.referrals,
           icon: 'send',
         },
+        {
+          label: 'Disease Catalog',
+          to: casesPaths.catalog,
+          icon: 'book',
+        },
+        {
+          label: 'Case History',
+          to: casesPaths.history,
+          icon: 'history',
+        },
       ],
     },
   ],
@@ -68,6 +78,61 @@ export const casesRoutes: RouteObject[] = [
             },
           },
         ],
+      },
+
+      // Disease Catalog routes
+      {
+        path: 'catalog',
+        lazy: async () => {
+          const { DiseaseCatalogPage } = await import('@/features/cases/pages')
+          return { Component: DiseaseCatalogPage }
+        },
+      },
+      {
+        path: 'catalog/:diseaseId',
+        lazy: async () => {
+          const { DiseaseDetailPage } = await import('@/features/cases/pages')
+          return { Component: DiseaseDetailPage }
+        },
+      },
+
+      // Case History route
+      {
+        path: 'history',
+        lazy: async () => {
+          const { CaseHistoryPage } = await import('@/features/cases/pages')
+          return { Component: CaseHistoryPage }
+        },
+      },
+
+      // Dynamic Case routes
+      {
+        path: ':caseId',
+        lazy: async () => {
+          const { CaseDetailPage } = await import('@/features/cases/pages')
+          return { Component: CaseDetailPage }
+        },
+      },
+      {
+        path: ':caseId/evidence',
+        lazy: async () => {
+          const { CaseEvidencePage } = await import('@/features/cases/pages')
+          return { Component: CaseEvidencePage }
+        },
+      },
+      {
+        path: ':caseId/diagnose',
+        lazy: async () => {
+          const { RecordDiagnosisPage } = await import('@/features/cases/pages')
+          return { Component: RecordDiagnosisPage }
+        },
+      },
+      {
+        path: ':caseId/diagnose/confirm',
+        lazy: async () => {
+          const { ConfirmDiagnosisPage } = await import('@/features/cases/pages')
+          return { Component: ConfirmDiagnosisPage }
+        },
       },
     ],
   },
