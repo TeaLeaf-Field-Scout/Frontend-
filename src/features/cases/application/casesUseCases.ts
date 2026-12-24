@@ -1,4 +1,5 @@
 import type { CaseId, DiseaseId } from '@/shared/types';
+import { newIdempotencyKey } from '@/shared/api/httpClient'
 
 import type {
   CaseDecisionMeta,
@@ -56,17 +57,22 @@ export function createCasesUseCases(port: CasesPort) {
       return port.recordDiagnosis(input);
     },
 
-    closeCase: async (caseId: CaseId, meta: CaseDecisionMeta) => {
-      const caseRecord = await port.getCase(caseId);
+    closeCase: async (caseId: CaseId, meta?: CaseDecisionMeta) => {
+      const caseRecord = await port.getCase(caseId)
 
       if (!canCloseCase(caseRecord)) {
         throw new DomainRuleError(
           'INVALID_CASE_STATUS',
           `Case ${caseId} cannot be closed.`,
-        );
+        )
       }
 
-      return port.closeCase(caseId, meta);
+      const decisionMeta: CaseDecisionMeta = {
+        idempotencyKey: meta?.idempotencyKey ?? newIdempotencyKey(),
+        expectedVersion: meta?.expectedVersion ?? caseRecord.version,
+      }
+
+      return port.closeCase(caseId, decisionMeta)
     },
 
     saveCatalogDraft: async (input: SaveCatalogDraftInput) => (

@@ -1,0 +1,299 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header h1 {
+  margin: 4px 0;
+  color: var(--tl-text);
+  font-size: 26px;
+}
+
+.header p {
+  margin: 0;
+  color: var(--tl-text-muted);
+}
+
+.eyebrow {
+  color: var(--tl-primary);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1000px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid var(--tl-border);
+  border-radius: 12px;
+  background: var(--tl-surface);
+}
+
+.section h2 {
+  margin: 0;
+  color: var(--tl-text);
+  font-size: 18px;
+}
+
+.metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.metadata > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metadata span {
+  color: var(--tl-text-muted);
+  font-size: 12px;
+}
+
+.metadata strong {
+  color: var(--tl-text);
+  font-size: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field > span {
+  color: var(--tl-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid var(--tl-border);
+  border-radius: 8px;
+  background: var(--tl-background);
+  color: var(--tl-text);
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: 2px solid var(--tl-primary);
+  outline-offset: 2px;
+}
+
+.diseaseSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--tl-border);
+  border-radius: 8px;
+  background: var(--tl-background);
+}
+
+.diseaseHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.diseaseHeading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diseaseHeading strong {
+  color: var(--tl-text);
+}
+
+.diseaseHeading span,
+.diseaseSummary small {
+  color: var(--tl-text-muted);
+  font-size: 12px;
+}
+
+.diseaseSummary p {
+  margin: 0;
+  color: var(--tl-text);
+  line-height: 1.6;
+}
+
+.symptoms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--tl-border);
+  border-radius: 8px;
+}
+
+.symptoms legend {
+  padding: 0 6px;
+  color: var(--tl-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.symptoms > p {
+  margin: 0;
+  color: var(--tl-text-muted);
+  font-size: 13px;
+}
+
+.checkboxRow,
+.followUpToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.checkboxRow input,
+.followUpToggle input {
+  margin-top: 3px;
+  accent-color: var(--tl-primary);
+}
+
+.checkboxRow span,
+.followUpToggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checkboxRow strong,
+.followUpToggle strong {
+  color: var(--tl-text);
+  font-size: 13px;
+}
+
+.checkboxRow small,
+.followUpToggle small {
+  color: var(--tl-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.followUpFields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid var(--tl-border);
+  border-radius: 12px;
+  background: var(--tl-surface);
+}
+
+.notice h2,
+.notice p {
+  margin: 0;
+}
+
+.notice p {
+  color: var(--tl-text-muted);
+}
+
+.error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--tl-danger);
+  border-radius: 8px;
+  color: var(--tl-danger);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.cancelButton,
+.submitButton {
+  padding: 11px 18px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cancelButton {
+  border: 1px solid var(--tl-border);
+  background: var(--tl-surface);
+  color: var(--tl-text);
+}
+
+.submitButton {
+  border: 1px solid var(--tl-primary);
+  background: var(--tl-primary);
+  color: white;
+}
+
+.submitButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 16px;
+  }
+
+  .metadata {
+    grid-template-columns: 1fr;
+  }
+
+  .section {
+    padding: 16px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+  }
+
+  .actions button {
+    width: 100%;
+  }
+}

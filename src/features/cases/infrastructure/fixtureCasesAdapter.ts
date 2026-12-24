@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/api'
 import type { CaseId, DiseaseId, ReferralId, UserId } from '@/shared/types'
 
 import type {
@@ -31,7 +32,7 @@ const ALLOWED_ESTATES = new Set(['EST-001', 'EST-002'])
 
 function assertEstateScope(estateId: string): void {
   if (!ALLOWED_ESTATES.has(estateId)) {
-    throw new Error(`Estate access denied: ${estateId}`)
+    throw new AppError('forbidden', `Estate access denied: ${estateId}`)
   }
 }
 
@@ -43,7 +44,7 @@ function assertExpectedVersion(
     meta.expectedVersion !== undefined &&
     meta.expectedVersion !== currentVersion
   ) {
-    throw new Error('Version conflict. Please refresh and try again.')
+    throw new AppError('conflict', 'Version conflict. Please refresh and try again.')
   }
 }
 
@@ -110,7 +111,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!caseRecord) {
-      throw new Error(`Case not found: ${caseOrReferralId}`)
+      throw new AppError('not_found', `Case not found: ${caseOrReferralId}`)
     }
 
     assertEstateScope(caseRecord.estateId)
@@ -128,7 +129,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!disease) {
-      throw new Error(`Disease not found: ${diseaseId}`)
+      throw new AppError('not_found', `Disease not found: ${diseaseId}`)
     }
 
     return disease
@@ -147,7 +148,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!referral || referral.status !== 'pending_case_link') {
-      throw new Error(`Pending referral not found: ${referralId}`)
+      throw new AppError('not_found', `Pending referral not found: ${referralId}`)
     }
 
     assertEstateScope(referral.estateId)
@@ -206,7 +207,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!caseRecord) {
-      throw new Error(`Case not found: ${input.caseId}`)
+      throw new AppError('not_found', `Case not found: ${input.caseId}`)
     }
 
     assertEstateScope(caseRecord.estateId)
@@ -217,15 +218,15 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!disease || disease.status !== 'active') {
-      throw new Error(`Active disease not found: ${input.diseaseId}`)
+      throw new AppError('validation', `Active disease not found: ${input.diseaseId}`)
     }
 
     if (caseRecord.status !== 'awaiting_diagnosis') {
-      throw new Error('Case is not awaiting diagnosis.')
+      throw new AppError('conflict', 'Case is not awaiting diagnosis.')
     }
 
     if (!input.clinicalFindings.trim()) {
-      throw new Error('Clinical findings are required.')
+      throw new AppError('validation', 'Clinical findings are required.')
     }
 
     const now = new Date().toISOString()
@@ -293,14 +294,14 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!caseRecord) {
-      throw new Error(`Case not found: ${caseId}`)
+      throw new AppError('not_found', `Case not found: ${caseId}`)
     }
 
     assertEstateScope(caseRecord.estateId)
     assertExpectedVersion(caseRecord.version, meta)
 
     if (caseRecord.status !== 'diagnosed' || !caseRecord.diagnosis) {
-      throw new Error('Only diagnosed cases can be closed.')
+      throw new AppError('conflict', 'Only diagnosed cases can be closed.')
     }
 
     const now = new Date().toISOString()
@@ -344,7 +345,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!disease) {
-      throw new Error(`Disease not found: ${input.diseaseId}`)
+      throw new AppError('not_found', `Disease not found: ${input.diseaseId}`)
     }
 
     assertExpectedVersion(
@@ -408,11 +409,11 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!draftVersion) {
-      throw new Error('No catalog draft is available to publish.')
+      throw new AppError('conflict', 'No catalog draft is available to publish.')
     }
 
     if (input.versionNumber !== draftVersion.versionNumber) {
-      throw new Error('Catalog version does not match the saved draft.')
+      throw new AppError('conflict', 'Catalog version does not match the saved draft.')
     }
 
     const updatedDiseases = workspace.diseases.map((disease) => {
@@ -475,7 +476,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (!disease) {
-      throw new Error(`Disease not found: ${input.diseaseId}`)
+      throw new AppError('not_found', `Disease not found: ${input.diseaseId}`)
     }
 
     assertExpectedVersion(
@@ -484,7 +485,7 @@ export class FixtureCasesAdapter implements CasesPort {
     )
 
     if (disease.status !== 'active') {
-      throw new Error('Only active diseases can be deactivated.')
+      throw new AppError('conflict', 'Only active diseases can be deactivated.')
     }
 
     const updatedDisease: CatalogDiseaseDetail = {
@@ -534,7 +535,7 @@ export class FixtureCasesAdapter implements CasesPort {
     kind: CaseExportKind,
   ): Promise<{ readonly simulated: boolean }> {
     if (!['assigned', 'catalog', 'history'].includes(kind)) {
-      throw new Error(`Unsupported export kind: ${kind}`)
+      throw new AppError('validation', `Unsupported export kind: ${kind}`)
     }
 
     return { simulated: true }
