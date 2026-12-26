@@ -1,13 +1,13 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { ButtonLink, Card, EmptyState } from '@/shared/components'
 import { WEB_ROLES } from '@/shared/types'
-import { createAdministration, IdentityServicesContext, AuthFlowProvider, SessionProvider, SIGNED_IN_HOME } from '@/features/identity'
+import { createAdministration, IdentityServicesContext, AuthFlowProvider, SessionProvider, ROLE_HOME_PATH, SIGNED_IN_HOME } from '@/features/identity'
 import { localReporting } from '@/features/analytics'
 import { accountActivation, endLiveSession, mfaAuthentication, passwordRecovery, rememberedUserId, signIn } from '../composition/identity'
 import { clearAccessToken, validateLiveCurrentUser } from '@/features/identity/http'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
-import { HomePage, SessionShell } from './SessionShell'
+import { HomePage, SessionShell, WorkspaceHome } from './SessionShell'
 import {
   reviewPreviewNavigation,
   reviewPreviewRoutes,
@@ -95,7 +95,7 @@ function appRoutes(): RouteObject[] {
         return { element: <ActivateAccountPage activation={accountActivation} /> }
       },
     },
-    ...createAnalyticsRoutes(),
+    ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting ? [] : createAnalyticsRoutes()),
     // Keep the existing read-only fixture workspace and its navigation isolated.
     ...(import.meta.env.DEV &&
     import.meta.env.VITE_DATA_SOURCE === 'fixtures' ? [
@@ -115,6 +115,12 @@ function appRoutes(): RouteObject[] {
           } satisfies RouteHandle,
         },
 
+        ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting
+          ? (['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const).map(role => ({
+              path: ROLE_HOME_PATH[role],
+              element: <RequireRole roles={[role]}><WorkspaceHome /></RequireRole>,
+            }))
+          : []),
         {
           element: <RequireRole roles={['ADMINISTRATOR']}><Outlet /></RequireRole>,
           children: [

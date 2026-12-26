@@ -1,15 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
+import { useIdentityServices } from '../../../services/identityServices'
 import { Link } from 'react-router'
 import { Badge, Card } from '@/shared/components'
 import { useAdminDashboard } from '../../../services/queries'
 import { SectionBoundary } from './SectionBoundary'
 import styles from './AdminDashboard.module.css'
 
-/**
- * Account lifecycle. The Identity model has Active and Inactive only; invitation and
- * activation states are shown as not reported rather than estimated.
- */
+/** Pending accounts are a subset of inactive accounts. */
 export function ActivationSummaryCard() {
-  const query = useAdminDashboard()
+  const { live } = useIdentityServices()
+  const preview = useAdminDashboard()
+  const statistics = useQuery({ queryKey: ['identity','statistics'], enabled: !!live, queryFn: () => live!.statistics() })
+  const query = live ? statistics : preview
 
   return (
     <Card
@@ -43,11 +45,11 @@ export function ActivationSummaryCard() {
                   <Badge tone="neutral" dot={false}>
                     Invited · Pending activation
                   </Badge>
-                  <span className={styles.itemMeta}>Not reported</span>
+                  <span className={styles.itemMeta}>{statistics.data?.pendingUsers ?? 'Not reported'}</span>
                 </li>
               </ul>
               <p className={styles.note}>
-                {totalUsers} account{totalUsers === 1 ? '' : 's'} in total. Invitation and activation statuses need the Identity contract; until then they are not counted.
+                {totalUsers} account{totalUsers === 1 ? '' : 's'} in total. {live ? 'Pending activation is included in the inactive count.' : 'Invitation and activation statuses need the Identity contract; until then they are not counted.'}
               </p>
             </>
           )

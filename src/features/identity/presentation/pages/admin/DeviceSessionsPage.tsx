@@ -48,7 +48,11 @@ function focusRowActions(sessionId: string) {
  * ID-13 Device Sessions (Figma 17:613): a full-width session table. Details open on demand
  * in a right-side drawer (row menu → View details, or a `?session=` link from the dashboard).
  */
+import { LiveSessions } from './LiveManagement'
+
 export function DeviceSessionsPage() {
+  const { live } = useIdentityServices()
+
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Device Sessions' }])
   const query = useDeviceSessions()
   const { clock, demo } = useIdentityServices()
@@ -155,6 +159,7 @@ export function DeviceSessionsPage() {
           </Button>
         }
       />
+      {live && <LiveSessions live={live} />}
       <Card>
         <div className={styles.filterBar}>
           <SearchInput

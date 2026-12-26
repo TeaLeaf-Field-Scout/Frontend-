@@ -1,3 +1,5 @@
+import { usePersonalProfile } from '../../services/queries'
+import type { SelfProfile } from '../../../infrastructure/liveManagement'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router'
@@ -33,12 +35,17 @@ const NOTIFICATIONS: ReadonlyArray<{ key: NotificationPreferenceKey; label: stri
 ]
 
 /** ID-14 My Profile (Figma 17:934). Every web role can open it. */
+import { LiveSessions } from '../admin/LiveManagement'
+import { useIdentityServices } from '../../services/identityServices'
+
 export function ProfilePage() {
+  const { live } = useIdentityServices()
   usePageBreadcrumbs([{ label: 'Account' }, { label: 'My Profile' }])
   const session = useCurrentSession()
   const { signOut } = useSession()
   const toast = useToast()
   const navigate = useNavigate()
+  const personal = usePersonalProfile()
   const query = useProfile(session.user.id)
   const location = useLocation()
   // A new request each time the link is followed, even when My Profile is already open.
@@ -59,21 +66,26 @@ export function ProfilePage() {
     <div className={styles.page}>
       <PageHeader
         title="My Profile"
-        subtitle="Manage your personal details, security and notifications"
+        subtitle={live ? session.user.fullName + ' / ' + ROLE_LABELS[session.user.role] : 'Manage your personal details, security and notifications'}
         actions={
           <Button variant="secondary" icon="logout" onClick={() => void onSignOut()} loading={signingOut} loadingLabel="Signing out…">
             Sign out
           </Button>
         }
       />
-      {session.source === 'api' && !query.data && <SecurityCard userId={session.user.id} focusRequest={securityRequest} />}
-      <QueryBoundary query={query}>{(profile) => <ProfileView profile={profile} securityRequest={securityRequest} />}</QueryBoundary>
+      {live ? <>
+        <QueryBoundary query={personal}>{(self) => <ProfileView profile={self} securityRequest={securityRequest} />}</QueryBoundary>
+        {personal.isError && <SecurityCard userId={session.user.id} focusRequest={securityRequest} />}
+        <LiveSessions live={live} />
+      </> : <QueryBoundary query={query}>{(profile) => <ProfileView profile={profile} securityRequest={securityRequest} />}</QueryBoundary>}
     </div>
   )
 }
 
-function ProfileView({ profile, securityRequest }: { profile: Profile; securityRequest: string | null }) {
-  const { user } = profile
+function ProfileView({ profile, securityRequest }: { profile: Profile | SelfProfile; securityRequest: string | null }) {
+  const session = useCurrentSession()
+  const api = 'companyUserId' in profile
+  const user = api ? profile : profile.user
   const relative = useRelativeTime()
   return (
     <div className={styles.sideFirst}>
@@ -89,18 +101,21 @@ function ProfileView({ profile, securityRequest }: { profile: Profile; securityR
           <div className={styles.fullWidth}>
             <DescriptionList
               items={[
-                { label: 'User ID', value: user.id },
-                { label: 'Scope', value: scopeLabel(user) },
-                { label: 'Last sign-in', value: relative(user.lastSignInAt) },
+                { label: 'User ID', value: api ? profile.companyUserId : profile.user.id },
+                { label: 'Scope', value: api ? profile.scopes.map(pair => [pair.estateCode, pair.divisionCode, ...pair.permissions].join(' / ')).join(', ') || 'None assigned' : scopeLabel(profile.user) },
+                api ? { label: 'Account permissions', value: profile.permissions.join(', ') || 'None assigned' } : { label: 'Last sign-in', value: relative(profile.user.lastSignInAt) },
               ]}
             />
           </div>
         </div>
       </Card>
       <div className={styles.stack}>
-        <PersonalInformation profile={profile} />
-        <SecurityCard userId={user.id} focusRequest={securityRequest} />
-        <NotificationsCard profile={profile} />
+        {api ? <Card title="Personal information"><DescriptionList items={[
+          {label:'Full name',value:profile.fullName},{label:'Email',value:profile.email ?? 'Unavailable'},
+          {label:'Role',value:ROLE_LABELS[profile.role]},{label:'Company User ID',value:profile.companyUserId},
+        ]} /></Card> : <PersonalInformation profile={profile} />}
+        <SecurityCard userId={session.user.id} focusRequest={securityRequest} />
+        {api ? <Card title="Notifications">Preferences unavailable</Card> : <NotificationsCard profile={profile} />}
       </div>
     </div>
   )

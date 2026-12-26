@@ -125,6 +125,12 @@ export interface RememberedUserIdPort {
   clear(): void
 }
 
+export type ProvisionAccount = (input: Pick<UserInput, 'fullName' | 'email' | 'role'>) => Promise<{
+  id: string
+  companyUserId: string
+  status: 'pending'
+}>
+
 export interface UserInput {
   fullName: string
   email: string

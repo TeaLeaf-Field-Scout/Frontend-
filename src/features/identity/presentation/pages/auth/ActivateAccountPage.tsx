@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { isAppError } from '@/shared/api'
-import { Banner, Button, ButtonLink } from '@/shared/components'
+import { Banner, Button, ButtonLink, PasswordField } from '@/shared/components'
 import {
   ACTIVATION_TOKEN_EXPIRED,
   ACTIVATION_TOKEN_INVALID,
@@ -11,11 +11,13 @@ import {
 } from '../../../domain/authFlows'
 import type { AccountActivationUseCases } from '../../../application/authFlowUseCases'
 import { useAuthFlow } from '../../session/authFlowContext'
-import { AuthCard, BackToLogIn, FailureBanner } from './AuthCard'
+import { AuthCard, FailureBanner } from './AuthCard'
 import { passwordResolver, type AuthOutcomeState, type PasswordValues } from './authForms'
 import { describeAuthFailure, fieldErrorsOf, type AuthFailure } from './authMessages'
-import { NewPasswordFields } from './RecoveryPages'
+import { MIN_PASSWORD_LENGTH } from '../../../domain/passwordRules'
 import styles from './AuthFlow.module.css'
+
+const MAX_PASSWORD_LENGTH = 256
 
 type LinkProblem = 'missing' | 'invalid' | 'expired' | 'used'
 
@@ -56,7 +58,19 @@ export function ActivateAccountPage({ activation }: { activation: AccountActivat
   const [failure, setFailure] = useState<AuthFailure | null>(null)
   const { register, handleSubmit, setError, formState } = useForm<PasswordValues>({
     defaultValues: { newPassword: '', confirmPassword: '' },
-    resolver: passwordResolver,
+    mode: 'onTouched',
+    resolver: async (values, context, options) => {
+      const result = await passwordResolver(values, context, options)
+      // Count Unicode characters and presentation sequences as the activation DTO does.
+      const length = Array.from(values.newPassword.replace(/([^\uFE0E\uFE0F])[\uFE0E\uFE0F]/gu, '$1')).length
+      if (length && (length < MIN_PASSWORD_LENGTH || length > MAX_PASSWORD_LENGTH)) {
+        const message = length < MIN_PASSWORD_LENGTH
+          ? `Use at least ${MIN_PASSWORD_LENGTH} characters`
+          : `Use no more than ${MAX_PASSWORD_LENGTH} characters`
+        return { values: {}, errors: { ...result.errors, newPassword: { type: 'length', message } } }
+      }
+      return result
+    },
   })
 
   useEffect(() => {
@@ -112,14 +126,14 @@ export function ActivateAccountPage({ activation }: { activation: AccountActivat
       <AuthCard title={problem.title}>
         <Banner tone="warning">{problem.message}</Banner>
         <ButtonLink to="/login" replace className={styles.primary}>
-          Back to Log In
+          Back to Sign In
         </ButtonLink>
       </AuthCard>
     )
   }
 
   return (
-    <AuthCard title="Activate Your Account" description="Set a password to finish setting up your TeaLeaf Field Scout account.">
+    <AuthCard title="Activate Account" description="Create a password to get started." activation>
       {load.status === 'loading' && (
         <p className={styles.description} role="status">
           Checking your activation link…
@@ -143,25 +157,38 @@ export function ActivateAccountPage({ activation }: { activation: AccountActivat
       )}
       {load.status === 'ready' && (
         <>
-          {(load.invitation.fullName || load.invitation.userId) && (
-            <Banner tone="info">
-              {load.invitation.fullName ?? 'Your account'}
-              {load.invitation.userId ? ` · User ID ${load.invitation.userId}` : ''}
-            </Banner>
-          )}
-          {load.invitation.requiresMfaEnrollment && (
-            <p className={styles.description}>After setting your password you will set up an authenticator app (required for Administrators).</p>
+          {(load.invitation.fullName || load.invitation.companyUserId) && (
+            <div className={styles.invitee}>
+              {load.invitation.fullName && <strong>{load.invitation.fullName}</strong>}
+              {load.invitation.companyUserId && <span>User ID: {load.invitation.companyUserId}</span>}
+            </div>
           )}
           <FailureBanner failure={failure} />
           <form className={styles.form} onSubmit={onSubmit} noValidate aria-label="Set your password">
-            <NewPasswordFields register={register} errors={formState.errors} />
+            <PasswordField
+              label="New Password"
+              appearance="auth"
+              autoComplete="new-password"
+              required
+              hint={`Use ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`}
+              error={formState.errors.newPassword?.message}
+              {...register('newPassword', { deps: 'confirmPassword' })}
+            />
+            <PasswordField
+              label="Confirm Password"
+              appearance="auth"
+              autoComplete="new-password"
+              required
+              error={formState.errors.confirmPassword?.message}
+              {...register('confirmPassword')}
+            />
             <Button type="submit" loading={formState.isSubmitting} loadingLabel="Activating…" className={styles.primary}>
               Activate Account
             </Button>
           </form>
         </>
       )}
-      <BackToLogIn />
+      <Link to="/login" className={styles.textLink}>Back to Sign In</Link>
     </AuthCard>
   )
 }

@@ -7,10 +7,10 @@ import { SUPPORT_NOTE, type AuthFailure } from './authMessages'
 import styles from './AuthFlow.module.css'
 
 /** The login page's centred white card, used by the MFA, recovery and activation screens. */
-export function AuthCard({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+export function AuthCard({ title, description, children, activation }: { activation?: boolean; title: string; description?: ReactNode; children: ReactNode }) {
   return (
     <div className={styles.page}>
-      <main className={styles.card}>
+      <main className={styles.card} data-activation={activation || undefined}>
         <div className={styles.brand}>
           <img src={logoMark} alt="" width={52} height={52} className={styles.logo} />
           <span className={styles.wordmark}>
