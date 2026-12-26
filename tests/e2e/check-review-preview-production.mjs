@@ -45,7 +45,7 @@ const previewMarkers = [
   'Development Preview',
   'Compare submitted snapshots',
   'Observation Review ·',
-  'Supervisor Dashboard',
+  // Check the authenticated Supervisor route separately below.
   'Correction Queue',
   'View correction requests and their recorded revision status.',
   'Recorded counts in this preview workspace',
@@ -91,7 +91,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir(outDir, { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|OperationalQuarantineDetailsPage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|ReviewQueuePage|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|OperationalQuarantineDetailsPage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join(outDir, relativePath), 'utf8')
   for (const marker of previewMarkers) {
@@ -116,6 +116,9 @@ try {
   await page.goto(`${url}#/home`)
   await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
   await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
+  await page.goto(`${url}#/reviews/dashboard`)
+  await expect(page).toHaveURL(`${url}#/login?next=%2Freviews%2Fdashboard`)
+  await expect(page.getByRole('heading', { name: 'Supervisor Dashboard' })).toHaveCount(0)
   const navigation = page.getByRole('navigation', { name: 'Main' })
   const homeNavigation = navigation.getByRole('link', { name: 'Home', exact: true })
   const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Fieldwork Assignments|Observation Review|Corrections|Expert Referrals|Quarantine|Division Operational Quarantine|Decision History)$/ })

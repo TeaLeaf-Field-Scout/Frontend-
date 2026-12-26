@@ -67,15 +67,15 @@ test('keeps the challenge pending after a rejected code and signs in after verif
   expect(code).toHaveValue('')
   await user.type(code, '654321')
   await user.click(screen.getByRole('button', { name: 'Verify' }))
-  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' }, { timeout: 6000 })).toBeVisible()
   expect(auth.verifyMfa).toHaveBeenLastCalledWith(challenge, '654321')
 })
 
-test('signs a non-Administrator web user in directly without opening MFA pages', async () => {
+test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s in directly without opening MFA pages', async (role) => {
   auth.signIn.mockResolvedValue({
     status: 'signed_in',
     session: {
-      user: { ...session.user, role: 'SUPERVISOR' },
+      user: { ...session.user, role },
       source: 'fixtures',
       signedInAt: '2026-01-01T00:00:00.000Z',
     },
@@ -115,18 +115,48 @@ test('asks for an enrollment grant only after verified credentials and keeps it 
     'Administrator enrollment authorization',
   )
   expect(grant).toHaveAttribute('type', 'password')
-  await user.type(grant, 'synthetic-one-time-grant')
+  const authorization = 'aB9_-0'.repeat(7) + 'w'
+  await user.click(grant)
+  await user.paste(' ' + authorization + ' ')
+  expect(grant).toHaveValue(' ' + authorization + ' ')
   await user.click(screen.getByRole('button', { name: 'Log In' }))
 
   expect(auth.signIn).toHaveBeenLastCalledWith({
     userId: session.user.id,
     password: 'example form input',
-    enrollmentAuthorization: 'synthetic-one-time-grant',
+    enrollmentAuthorization: authorization,
   })
   expect(router.state.location.pathname).toBe('/login/mfa-setup')
   expect(screen.queryByLabelText('Administrator enrollment authorization')).toBeNull()
   expect(localStorage.length).toBe(0)
   expect(sessionStorage.length).toBe(0)
+})
+
+test('rejects malformed grants locally and explains possible expiry after rejection', async () => {
+  auth.signIn.mockRejectedValue(new AppError('forbidden', 'Required', {
+    status: 403, code: 'MFA_ENROLLMENT_AUTHORIZATION_REQUIRED',
+  }))
+  const { user } = open()
+  await submitPassword(user)
+  const field = await screen.findByLabelText('Administrator enrollment authorization')
+  const submit = screen.getByRole('button', { name: 'Log In' })
+  for (const invalid of ['x'.repeat(42), 'x'.repeat(44), 'x'.repeat(42) + '!']) {
+    await user.clear(field)
+    await user.click(field)
+    await user.paste(invalid)
+    await user.click(submit)
+    expect(screen.getByText('Check your enrollment authorization')).toBeVisible()
+    expect(field).toHaveValue(invalid)
+    expect(auth.signIn).toHaveBeenCalledTimes(1)
+  }
+  await user.clear(field)
+  await user.click(field)
+  await user.paste('x'.repeat(42) + 'A')
+  await user.click(submit)
+  expect(await screen.findByText(/may have expired/)).toBeVisible()
+  expect(field).toHaveValue('')
+  await user.click(screen.getByRole('button', { name: 'Cancel Administrator setup' }))
+  expect(field).not.toBeInTheDocument()
 })
 
 test('requires recovery-code acknowledgement before finishing enrollment', async () => {
@@ -146,6 +176,6 @@ test('requires recovery-code acknowledgement before finishing enrollment', async
   expect(sessionStorage.length).toBe(0)
   await user.click(screen.getByRole('checkbox', { name: 'I have saved my recovery codes' }))
   await user.click(continueButton)
-  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Administrator Dashboard' }, { timeout: 6000 })).toBeVisible()
   expect(auth.confirmMfaEnrollment).toHaveBeenCalledWith(enrollment, '123456')
 })

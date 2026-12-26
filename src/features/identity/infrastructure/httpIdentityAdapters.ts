@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { contractPending, type HttpClient } from '@/shared/api'
-import type { AccountPort, IdentityAdminPort } from '../application/ports'
+import type { AccountPort, IdentityAdminPort, ProvisionAccount } from '../application/ports'
 
 /**
  * API-mode Identity administration and account adapters.
@@ -32,6 +32,20 @@ export function createHttpIdentityAdminAdapter(http: HttpClient): IdentityAdminP
     requestSessionRecovery: pending('deviceSessions.recovery.request'),
     exportData: pending('export'),
   }
+}
+
+const pendingAccountSchema = z.object({
+  id: z.string().uuid(),
+  companyUserId: z.string().regex(/^USR-\d{3,}$/),
+  status: z.literal('pending'),
+}).strict()
+
+export function createHttpAccountProvisioningAdapter(http: HttpClient): ProvisionAccount {
+  return ({ fullName, email, role }) => http.post('/api/v1/accounts', {
+    fullName: fullName.trim(),
+    email: email.trim().toLowerCase(),
+    role,
+  }, pendingAccountSchema)
 }
 
 export function createHttpAccountAdapter(http: HttpClient): AccountPort {

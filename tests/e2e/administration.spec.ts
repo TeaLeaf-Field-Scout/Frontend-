@@ -43,5 +43,5 @@ test('supervisor cannot open administration', async ({ page }) => {
   const supervisor = DEVELOPMENT_ACCOUNTS.find((account) => account.role === 'SUPERVISOR')!
   await page.goto(appURL('/admin/users'))
   await submit(page, supervisor.id, DEVELOPMENT_PASSWORD)
-  await expect(page.getByText('Your role does not have access to this page.')).toBeVisible()
+  await expect(page.getByText('You do not have permission to access this page.')).toBeVisible()
 })

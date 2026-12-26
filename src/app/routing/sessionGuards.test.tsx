@@ -25,5 +25,7 @@ test('denies a signed-in supervisor access to an administrator-only route', asyn
   render(<MemoryRouter><SessionProvider><AdministratorOnly /></SessionProvider></MemoryRouter>)
   await user.click(screen.getByRole('button', { name: 'Start supervisor session' }))
   expect(screen.getByText('Access denied')).toBeVisible()
+  expect(screen.getByText('You do not have permission to access this page.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/home')
   expect(screen.queryByText('Administrator content')).not.toBeInTheDocument()
 })

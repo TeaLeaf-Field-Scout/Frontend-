@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const list = '/dev/reviews/division-quarantine'
 const quarantineId = 'DQ-EXTENSION-LONG-RECORDED-IDENTIFIER-01234567890123456789'
 const detail = `${list}/${quarantineId}`

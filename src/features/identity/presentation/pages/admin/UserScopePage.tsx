@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { isAppError } from '@/shared/api'
@@ -35,27 +36,52 @@ import styles from '../../components/identity.module.css'
 import scopeStyles from './UserScopePage.module.css'
 
 /** ID-08 User Scope Assignment (Figma 16:335). */
+import { GrantEditor } from './LiveManagement'
 export function UserScopePage() {
+  const { live } = useIdentityServices()
+
   const { userId = '' } = useParams()
   const detail = useUserDetail(userId)
+  const account = useQuery({ queryKey: ['identity','entry',userId], enabled: !!live, queryFn: () => live!.detail(userId) })
+  const name = live ? account.data?.fullName : detail.data?.user.fullName
   const estates = useEstates()
   const divisions = useDivisions()
   // Kept above the editor, which re-mounts when the user's version changes after a save.
   const [outcome, setOutcome] = useState<Outcome>(null)
   const [reloads, setReloads] = useState(0)
   usePageBreadcrumbs(
-    detail.data
+    name
       ? [
           { label: 'Administration', to: '/admin' },
           { label: 'Users', to: '/admin/users' },
-          { label: detail.data.user.fullName, to: userPath(userId) },
+          { label: name, to: userPath(userId) },
           { label: 'Scope assignment' },
         ]
       : null,
   )
   return (
     <div className={styles.page}>
-      <QueryBoundary query={detail}>
+      {live ? <QueryBoundary query={account}>{user => <>
+        <PageHeader back={{ to: userPath(user.id), label: 'Back to user' }} title="User Scope Assignment"
+          subtitle={user.companyUserId + ' · ' + ROLE_LABELS[user.role]} />
+        <div className={styles.sideFirst}>
+          <Card title="Selected user">
+            <div className={styles.person}>
+              <Avatar name={user.fullName} size={48} />
+              <span className={scopeStyles.userName}>{user.fullName}</span>
+            </div>
+            <DescriptionList items={[
+              { label: 'User ID', value: user.companyUserId },
+              { label: 'Role', value: ROLE_LABELS[user.role] },
+              { label: 'Status', value: user.status },
+            ]} />
+          </Card>
+          <div className={styles.stack}>
+            <Card title="Scope tree">Estate and division lists are unavailable. General assignments cannot be edited here yet.</Card>
+            {user.role === 'SUPERVISOR' && <GrantEditor key={user.id} live={live} id={user.id} labelId={user.companyUserId} />}
+          </div>
+        </div>
+      </>}</QueryBoundary> : <QueryBoundary query={detail}>
         {(loaded) => (
           <QueryBoundary query={estates}>
             {(estateList) => (
@@ -81,7 +107,7 @@ export function UserScopePage() {
             )}
           </QueryBoundary>
         )}
-      </QueryBoundary>
+      </QueryBoundary>}
     </div>
   )
 }
