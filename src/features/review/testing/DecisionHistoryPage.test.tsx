@@ -6,6 +6,8 @@ import { expect, it, vi } from 'vitest'
 import { reviewPreviewRoutes } from '@/app/routing/reviewPreview'
 import { fixedClock } from '@/shared/utilities/clock'
 import type { ReviewPort } from '../application/ports'
+import { AssignmentDecisionHistoryPreview } from '../assignment/dev/AssignmentPreviewPages'
+import { assignmentDetailPath } from '../assignment/dev/assignmentPreviewPaths'
 import { historyPath, observationPath } from '../dev/reviewPreviewPaths'
 import type { ReviewWorkspace } from '../domain/models'
 import { DecisionHistoryPage } from '../presentation/pages/DecisionHistoryPage'
@@ -21,7 +23,15 @@ function ObservationDestination() {
   return <h1>Observation {observationId}</h1>
 }
 
-function renderHistory(getWorkspace: ReviewPort['getWorkspace'] = async () => dashboardWorkspace) {
+function AssignmentDestination() {
+  const { assignmentId } = useParams()
+  return <h1>Assignment {assignmentId}</h1>
+}
+
+function renderHistory(
+  getWorkspace: ReviewPort['getWorkspace'] = async () => dashboardWorkspace,
+  withAssignments = false,
+) {
   const unavailable = vi.fn(async () => { throw new Error('Unexpected operation') })
   const port: ReviewPort = {
     getWorkspace, getObservationReview: unavailable,
@@ -36,8 +46,9 @@ function renderHistory(getWorkspace: ReviewPort['getWorkspace'] = async () => da
       <QueryClientProvider client={client}>
         <ReviewContext.Provider value={{ port, demo: true, clock: fixedClock('2026-10-21T10:00:00+05:30') }}>
           <Routes>
-            <Route path={historyPath} element={<DecisionHistoryPage />} />
+            <Route path={historyPath} element={withAssignments ? <AssignmentDecisionHistoryPreview /> : <DecisionHistoryPage />} />
             <Route path={`${observationPath}/:observationId`} element={<ObservationDestination />} />
+            <Route path="/dev/reviews/assignments/:assignmentId" element={<AssignmentDestination />} />
           </Routes>
         </ReviewContext.Provider>
       </QueryClientProvider>
@@ -46,12 +57,37 @@ function renderHistory(getWorkspace: ReviewPort['getWorkspace'] = async () => da
   return { client, unavailable }
 }
 
+it('renders exactly two primary history tables (Observation History and Assignment History) with no View Assignment History button or Archived Observations table', async () => {
+  const getWorkspace = vi.fn<ReviewPort['getWorkspace']>().mockResolvedValue(dashboardWorkspace)
+  renderHistory(getWorkspace, true)
+
+  const observationTable = await screen.findByRole('table', { name: 'Observation history' })
+  const assignmentTable = await screen.findByRole('table', { name: 'Assignment history' })
+  expect(screen.getAllByRole('table')).toEqual([observationTable, assignmentTable])
+  expect(screen.queryByRole('table', { name: 'Archived observations' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /View Assignment History/i })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /View Assignment History/i })).not.toBeInTheDocument()
+
+  expect(within(observationTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+    'Observation', 'Division', 'Decision', 'Date',
+  ])
+  expect(within(assignmentTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+    'Assignment ID', 'Division', 'Field worker', 'Activity', 'Recorded at',
+  ])
+
+  // Assignment link navigates to assignment detail with history return context.
+  const asgLink = within(assignmentTable).getByRole('link', { name: 'ASG-0013' })
+  expect(asgLink).toHaveAttribute('href', `${assignmentDetailPath('ASG-M02-DEMO/recent')}?from=history`)
+  await userEvent.click(asgLink)
+  expect(await screen.findByRole('heading', { name: 'Assignment ASG-M02-DEMO/recent' })).toBeVisible()
+})
+
 it('shows the ten recorded decisions in legacy order and limits the summary to its four display fields', async () => {
   const getWorkspace = vi.fn<ReviewPort['getWorkspace']>().mockResolvedValue(dashboardWorkspace)
   const { client, unavailable } = renderHistory(getWorkspace)
-  const table = await screen.findByRole('table', { name: 'Recorded observation decisions' })
+  const table = await screen.findByRole('table', { name: 'Observation history' })
   expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-    'Observation', 'Division', 'Recorded decision', 'Date',
+    'Observation', 'Division', 'Decision', 'Date',
   ])
   expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual([
     'OBS-015', 'OBS-032', 'OBS-006', 'OBS-005', 'OBS-024',
@@ -71,7 +107,7 @@ it('shows the ten recorded decisions in legacy order and limits the summary to i
 
 it('does not derive decisions from current statuses when the projection is empty', async () => {
   renderHistory(async () => ({ ...dashboardWorkspace, decisions: [] }))
-  expect(await screen.findByText('No decision history available')).toBeVisible()
+  expect(await screen.findByText('No observation history available')).toBeVisible()
   expect(screen.queryByRole('link', { name: 'OBS-005' })).not.toBeInTheDocument()
 })
 
@@ -122,7 +158,7 @@ it('orders mixed dated and undated decisions without mutating recorded values', 
   } as unknown as ReviewWorkspace
   const before = structuredClone(workspace)
   renderHistory(async () => workspace)
-  const table = await screen.findByRole('table', { name: 'Recorded observation decisions' })
+  const table = await screen.findByRole('table', { name: 'Observation history' })
   expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual([
     'OBS-205', 'OBS-202', 'OBS-201', 'OBS-207', 'OBS-206', 'OBS-204', 'OBS-203',
   ])
@@ -174,7 +210,7 @@ it.each<[string, ReviewWorkspace]>([
   ['expert outcome', { ...projection, decisions: [{ ...decision, type: 'referral', outcome: 'expert_decision' }] }],
 ])('withholds records without a permitted observation match for %s', async (_name, workspace) => {
   renderHistory(async () => workspace)
-  expect(await screen.findByText('No decision history available')).toBeVisible()
+  expect(await screen.findByText('No observation history available')).toBeVisible()
   expect(screen.queryByRole('link', { name: /^OBS/ })).not.toBeInTheDocument()
   expect(screen.queryByText(/Other Estate|Other Division|Correction requested|Released/)).not.toBeInTheDocument()
 })
@@ -208,7 +244,7 @@ it.each([
   [true, false],
   [false, true],
   [true, true],
-])('renders archive=%s and decisions=%s independently', async (hasArchive, hasDecisions) => {
+])('consolidates archive=%s and decisions=%s into Observation History without losing data', async (hasArchive, hasDecisions) => {
   const archived = { ...observation, archivedAt: hasArchive ? '2026-10-20' : null }
   const active = { ...observation, id: 'OBS-ACTIVE', processEndedAt: '2026-10-21', archivedAt: '' }
   const { unavailable, client } = renderHistory(async () => ({
@@ -217,13 +253,14 @@ it.each([
     decisions: hasDecisions ? [decision, { ...decision, id: 'SECOND-DECISION' }] : [],
   }))
 
-  const archive = within(await screen.findByRole('table', { name: 'Archived observations' }))
-  const decisions = within(screen.getByRole('table', { name: 'Recorded observation decisions' }))
-  expect(archive.queryAllByRole('link', { name: observation.id })).toHaveLength(hasArchive ? 1 : 0)
-  expect(decisions.queryAllByRole('link', { name: observation.id })).toHaveLength(hasDecisions ? 2 : 0)
-  expect(archive.queryByText(active.id)).not.toBeInTheDocument()
-  expect(Boolean(archive.queryByText('No archived observations available'))).toBe(!hasArchive)
-  expect(Boolean(decisions.queryByText('No decision history available'))).toBe(!hasDecisions)
+  const table = within(await screen.findByRole('table', { name: 'Observation history' }))
+  const expectedCount = (hasArchive ? 1 : 0) + (hasDecisions ? 2 : 0)
+  expect(table.queryAllByRole('link', { name: observation.id })).toHaveLength(expectedCount)
+  expect(table.queryByText(active.id)).not.toBeInTheDocument()
+  expect(Boolean(table.queryByText('No observation history available'))).toBe(expectedCount === 0)
+  if (hasArchive) {
+    expect(table.getAllByText('Archived').length).toBeGreaterThanOrEqual(1)
+  }
   expect(unavailable).not.toHaveBeenCalled()
   expect(client.getMutationCache().getAll()).toEqual([])
 })
@@ -251,12 +288,12 @@ it('matches exact workspace pairs and withholds links for missing, ambiguous and
   } as ReviewWorkspace
   renderHistory(async () => workspace)
 
-  const archive = within(await screen.findByRole('table', { name: 'Archived observations' }))
-  expect(archive.getAllByRole('link').map((link) => link.textContent)).toEqual(['OBS-VALID'])
-  expect(archive.getByText('OBS%2F005 · unavailable')).toBeVisible()
-  expect(archive.getByText(/OBS-SPACED.*unavailable/)).toBeVisible()
-  expect(archive.getByText('Observation ID unavailable')).toBeVisible()
-  expect(archive.queryByText(/WRONG-PAIR|UNKNOWN-|DUPLICATE/)).not.toBeInTheDocument()
+  const table = within(await screen.findByRole('table', { name: 'Observation history' }))
+  expect(table.getAllByRole('link').map((link) => link.textContent)).toEqual(['OBS-VALID'])
+  expect(table.getByText('OBS%2F005 · unavailable')).toBeVisible()
+  expect(table.getByText(/OBS-SPACED.*unavailable/)).toBeVisible()
+  expect(table.getByText('Observation ID unavailable')).toBeVisible()
+  expect(table.queryByText(/WRONG-PAIR|UNKNOWN-|DUPLICATE/)).not.toBeInTheDocument()
 })
 
 it('sorts recorded archive dates and presents invalid markers neutrally without changing membership or source data', async () => {
@@ -272,13 +309,12 @@ it('sorts recorded archive dates and presents invalid markers neutrally without 
   const before = structuredClone(observations)
   renderHistory(async () => ({ ...projection, decisions: [], observations: observations as ReviewWorkspace['observations'] }))
 
-  const table = await screen.findByRole('table', { name: 'Archived observations' })
+  const table = await screen.findByRole('table', { name: 'Observation history' })
   expect(within(table).getAllByRole('link').map((link) => link.textContent)).toEqual([
     'OBS-A', 'OBS-B', 'OBS-C', 'OBS-D', 'OBS-X', 'OBS-Y',
   ])
   expect(within(table).getAllByText('20 Oct 2026 · 10:00')).toHaveLength(2)
   expect(within(table).getAllByText('20 Oct 2026')).toHaveLength(2)
   expect(within(table).getAllByText('Not recorded')).toHaveLength(2)
-  expect(screen.getByText('No decision history available')).toBeVisible()
   expect(observations).toEqual(before)
 })

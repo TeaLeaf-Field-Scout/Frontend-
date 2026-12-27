@@ -5,8 +5,6 @@ const appURL = registerTestServer(test)
 const dashboard = '/dev/reviews/dashboard'
 const list = '/dev/reviews/assignments'
 const history = '/dev/reviews/history'
-const assignmentHistory = `${history}?section=assignments`
-const task = 'ASG-M02-DEMO/drainage:ridge'
 const detail = `${list}/ASG-M02-DEMO%2Fdrainage%3Aridge`
 
 async function openSidebar(page: Page, mobile: boolean) {
@@ -50,9 +48,9 @@ for (const width of [320, 1280]) {
     }
     await expect(page.getByText('Development Preview — Fixture Data')).toBeVisible()
     const table = page.getByRole('table', { name: 'Fieldwork assignments' })
-    await expect(table.getByRole('columnheader')).toHaveText(['Assignment', 'Division', 'Field worker', 'Due', 'Status'])
+    await expect(table.getByRole('columnheader')).toHaveText(['Assignment', 'Division', 'Status'])
     await expect(table.getByText(/CROSSED|EXCLUDED|crossed|outside/)).toHaveCount(0)
-    await expect(table.getByText('DEMO-FIELDWORK:ARCHIVED')).toHaveCount(0)
+    await expect(table.getByText('ASG-0008')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
     const search = page.getByRole('searchbox', { name: 'Search assignments' })
@@ -66,11 +64,11 @@ for (const width of [320, 1280]) {
     }).toString()
     const filteredList = `${list}?${filters}`
     await expect(page).toHaveURL(appURL(filteredList))
-    const link = table.getByRole('link', { name: task, exact: true })
+    const link = table.getByRole('link', { name: 'ASG-0009', exact: true })
     await expect(link).toHaveAttribute('href', `${detail}?${filters}`)
     await link.press('Enter')
 
-    const detailsHeading = page.getByRole('heading', { name: `${task} · Clear the ridge drainage channels` })
+    const detailsHeading = page.getByRole('heading', { name: 'ASG-0009 · Clear the ridge drainage channels' })
     await expect(detailsHeading).toBeVisible()
     await expect(page.getByRole('list', { name: 'Recorded assignment activity' })).toContainText('Demo worker submitted the task record.')
     await expect(page.getByRole('link', { name: 'Back to Fieldwork Assignments' })).toHaveAttribute('href', filteredList)
@@ -100,7 +98,7 @@ for (const width of [320, 1280]) {
   })
 }
 
-test('links the dashboard and keeps Assignment History separate from Review decisions and archives', async ({ page }) => {
+test('links the dashboard and shows Observation History and Assignment History together on Decision History', async ({ page }) => {
   await page.route('**/src/features/review/testing/dashboardWorkspace.ts*', async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, body: (await response.text()) + `
@@ -112,31 +110,28 @@ test('links the dashboard and keeps Assignment History separate from Review deci
   await page.getByRole('main').getByRole('link', { name: 'Fieldwork Assignments' }).click()
   await expect(page.getByRole('heading', { name: 'Fieldwork Assignments' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Decision History' }).click()
-  await expect(page.getByRole('table', { name: 'Completed assignments' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'View Assignment History' }).click()
-  await expect(page).toHaveURL(appURL(assignmentHistory))
+  await expect(page).toHaveURL(appURL(history))
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Decision History' }))
     .toHaveAttribute('aria-current', 'page')
-  const table = page.getByRole('table', { name: 'Completed assignments' })
-  await expect(table.getByRole('row').nth(1)).toContainText('ASG-M02-DEMO/recent')
-  await expect(table.getByRole('link', { name: 'DEMO-FIELDWORK:ARCHIVED' })).toBeVisible()
-  await expect(table.getByText(/CROSSED|EXCLUDED|crossed|outside|cancelled/i)).toHaveCount(0)
-  const recent = table.getByRole('link', { name: 'ASG-M02-DEMO/recent' })
+  await expect(page.getByRole('table')).toHaveCount(2)
+  await expect(page.getByRole('link', { name: /View Assignment History/i })).toHaveCount(0)
+  const table = page.getByRole('table', { name: 'Assignment history' })
+  await expect(table.getByRole('row').nth(1)).toContainText('ASG-0013')
+  await expect(table.getByRole('link', { name: 'ASG-0008' })).toBeVisible()
+  await expect(table.getByText(/CROSSED|EXCLUDED|crossed|outside/i)).toHaveCount(0)
+  const recent = table.getByRole('link', { name: 'ASG-0013' })
   await recent.press('Enter')
   await expect(page).toHaveURL(appURL(`${list}/ASG-M02-DEMO%2Frecent?from=history`))
   await page.reload()
   await expect(page.getByRole('heading', { name: /Completed valley work/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Back to Assignment History' }).click()
-  await expect(page).toHaveURL(appURL(assignmentHistory))
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' }).getByRole('row')).toHaveCount(11)
-  const archived = page.getByRole('table', { name: 'Archived observations' })
-  await archived.getByRole('link', { name: 'OBS-032' }).press('Enter')
+  await page.getByRole('link', { name: 'Back to Decision History' }).click()
+  await expect(page).toHaveURL(appURL(history))
+  const obsTable = page.getByRole('table', { name: 'Observation history' })
+  await expect(obsTable.getByRole('row')).toHaveCount(12)
+  await obsTable.getByRole('link', { name: 'OBS-032' }).first().press('Enter')
   await expect(page.getByRole('heading', { name: /^Observation Review ·/ })).toBeVisible()
   await page.getByRole('link', { name: 'Back to History', exact: true }).click()
   await expect(page).toHaveURL(appURL(history))
-  await page.goto(appURL(`${history}?section=assignments&section=assignments`))
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' })).toBeVisible()
-  await expect(table).toHaveCount(0)
 })
 
 test('shows the same unavailable view for unknown, scoped-out and malformed Assignment URLs', async ({ page }) => {

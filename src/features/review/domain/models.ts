@@ -69,6 +69,8 @@ export type DecisionOutcome =
   | 'process_ended'
   | 'quarantined'
   | 'quarantine_assignment'
+  | 'quarantine_assignment_updated'
+  | 'quarantine_assignment_cancelled'
   | 'quarantine_released'
   | 'review_started'
   | 'resubmitted'
@@ -86,6 +88,8 @@ export const DECISION_OUTCOME_LABEL: Record<DecisionOutcome, string> = {
   process_ended: 'Process ended',
   quarantined: 'Quarantined',
   quarantine_assignment: 'Quarantine assignment',
+  quarantine_assignment_updated: 'Quarantine assignment updated',
+  quarantine_assignment_cancelled: 'Quarantine assignment cancelled',
   quarantine_released: 'Quarantine released',
   review_started: 'Review started',
   resubmitted: 'Resubmitted',
@@ -460,4 +464,127 @@ export interface RejectCorrectionInput {
   reason: string
   message: string
   notifyFieldWorker: boolean
+}
+
+export interface QuarantineWorkerOption {
+  id: string
+  fullName: string
+  activeAssignment: { id: string; title: string; status: string } | null
+}
+
+export interface QuarantineAssignmentOptions {
+  quarantine: DivisionQuarantine
+  workers: QuarantineWorkerOption[]
+}
+
+export interface QuarantineAssignmentInput {
+  quarantineId: string
+  estateId: string
+  divisionId: string
+  fieldWorkerIds: string[]
+  title: string
+  instructions: string
+  objective: string
+  inspectionFocus: string
+  monitoringWindow: string
+  priority: 'Low' | 'Medium' | 'High'
+  dueDate: string
+  status: 'draft' | 'assigned'
+  authorised: boolean
+}
+
+export interface CreatedQuarantineAssignment {
+  id: string
+  quarantineId: string
+  estateId: string
+  estateName: string
+  divisionId: string
+  divisionName: string
+  title: string
+  instructions: string
+  objective: string
+  inspectionFocus: string
+  monitoringWindow: string
+  priority: 'Low' | 'Medium' | 'High'
+  dueDate: string
+  status: 'draft' | 'assigned' | 'in_progress' | 'submitted' | 'completed' | 'cancelled'
+  version: number
+  authorisedBy: string | null
+  worker: { id: string; name: string } | null
+  createdAt: string
+  updatedAt?: string | null
+  cancelledAt?: string | null
+  acceptedAt?: string | null
+  submittedAt?: string | null
+  completedAt?: string | null
+  observationId: string
+  observationIds?: string[]
+  caseId: string | null
+  diseaseName: string | null
+  activity: string[]
+}
+
+export interface QuarantineAssignmentUpdateInput {
+  fieldWorkerId: string | null
+  title: string
+  instructions: string
+  objective: string
+  inspectionFocus: string
+  monitoringWindow: string
+  priority: 'Low' | 'Medium' | 'High'
+  dueDate: string
+  status: 'draft' | 'assigned'
+  authorised: boolean
+  reason?: string
+}
+
+export interface FieldworkAssignmentUpdateInput {
+  estateId: string
+  divisionId: string
+  fieldWorkerId: string | null
+  title: string
+  instructions: string
+  priority: 'Low' | 'Medium' | 'High'
+  dueDate: string
+  status: 'draft' | 'assigned'
+  taskCategoryId?: string | null
+  taskInputs?: string[]
+  reason?: string
+}
+
+export interface RemoveAssignmentInput {
+  reason: string
+}
+
+export interface AssignmentHistoryActivityEntry {
+  id: string
+  assignmentId: string
+  estateId: string
+  divisionId: string
+  worker: { id: string; name: string } | null
+  activity: 'created' | 'updated' | 'assigned' | 'cancelled' | 'completed'
+  status: 'draft' | 'assigned' | 'in_progress' | 'submitted' | 'completed' | 'cancelled' | 'reassigned'
+  occurredAt: string
+  note: string | null
+}
+
+export interface FieldworkAssignmentState {
+  overrides: Array<{
+    id: string
+    estateId: string
+    divisionId: string
+    title: string
+    instructions: string
+    priority: 'Low' | 'Medium' | 'High'
+    dueDate: string
+    status: 'draft' | 'assigned' | 'cancelled'
+    worker: { id: string; name: string } | null
+    version: number
+    updatedAt: string | null
+    cancelledAt: string | null
+    taskCategoryId: string | null
+    taskInputs: string[] | null
+    activity: string[]
+  }>
+  historyEntries: AssignmentHistoryActivityEntry[]
 }

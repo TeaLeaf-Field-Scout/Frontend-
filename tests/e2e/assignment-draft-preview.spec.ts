@@ -80,7 +80,7 @@ for (const width of [320, 1280]) {
     await page.getByRole('link', { name: 'Return to Assignment List' }).press('Enter')
     await expect(page).toHaveURL(appURL(listPath + filters))
     await expect(page.getByRole('tab', { name: 'Done 2' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('link', { name: 'ASG-M02-DEMO/drainage:ridge' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'ASG-0009' })).toBeVisible()
   })
 }
 
@@ -106,7 +106,7 @@ test('keeps the static form path distinct from literal new and an encoded slash 
   await table.getByRole('link', { name: 'draft/new', exact: true }).click()
   await expect(page).toHaveURL(appURL(`${listPath}/draft%2Fnew`))
   await expect(page.getByRole('heading', { name: /Encoded slash assignment/ })).toBeVisible()
-  await page.goto(appURL('/dev/reviews/history?section=assignments'))
-  await expect(page.getByRole('table', { name: 'Completed assignments' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' })).toBeVisible()
+  await page.goto(appURL('/dev/reviews/history'))
+  await expect(page.getByRole('table', { name: 'Assignment history' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Observation history' })).toBeVisible()
 })

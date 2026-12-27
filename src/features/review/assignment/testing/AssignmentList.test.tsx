@@ -4,8 +4,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { AssignmentList } from '../presentation/AssignmentList'
 import { assignmentListFixture as fixture } from './assignmentListFixture'
 
+const displayIds: Record<string, string> = {
+  'RIDGE-DRAFT': 'ASG-0001',
+  'RIDGE-ASSIGNED': 'ASG-0002',
+  'RIDGE-IN-PROGRESS': 'ASG-0003',
+  'VALLEY-DONE': 'ASG-0004',
+  'VALLEY-COMPLETED': 'ASG-0005',
+  'VALLEY-CANCELLED': 'ASG-0006',
+  'RIDGE-REASSIGNED': 'ASG-0007',
+}
 const table = () => screen.getByRole('table', { name: 'Fieldwork assignments' })
-const fixtureRow = (id: string) => within(table()).getByRole('cell', { name: `DEMO-FIELDWORK:${id}` }).closest('tr')!
+const fixtureRow = (id: string) => within(table()).getByRole('cell', { name: displayIds[id] ?? `DEMO-FIELDWORK:${id}` }).closest('tr')!
 
 async function choose(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
   await user.click(screen.getByRole('combobox', { name: new RegExp(`^${label}:`) }))
@@ -13,14 +22,14 @@ async function choose(user: ReturnType<typeof userEvent.setup>, label: string, v
 }
 
 describe('Assignment List', () => {
-  it('renders a labelled synthetic list with the five legacy columns and a keyboard-accessible scroll region', () => {
+  it('renders a labelled synthetic list with exactly three columns in the required order and a keyboard-accessible scroll region', () => {
     render(<AssignmentList fixture={fixture} />)
 
     expect(screen.getByRole('heading', { name: 'Fieldwork Assignments' })).toBeVisible()
     expect(screen.getByText('Demo data')).toBeVisible()
     expect(screen.getByText('Demo North Estate (demo-north) · Demo South Estate (demo-south) · 7 assignments')).toBeVisible()
     expect(within(table()).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Assignment', 'Division', 'Field worker', 'Due', 'Status',
+      'Assignment', 'Division', 'Status',
     ])
     expect(screen.getByRole('region', { name: 'Fieldwork assignments scroll area' })).toHaveAttribute('tabindex', '0')
     expect(screen.getByRole('tabpanel', { name: 'All 7' })).toContainElement(table())
@@ -43,6 +52,7 @@ describe('Assignment List', () => {
 
   it.each([
     ['  valley-done  ', 'VALLEY-DONE'],
+    ['  ASG-0004  ', 'VALLEY-DONE'],
     [' inspect ridge tea LEAVES ', 'RIDGE-IN-PROGRESS'],
   ])('searches Assignment ID and title for %s', async (search, expected) => {
     const user = userEvent.setup()
@@ -122,19 +132,15 @@ describe('Assignment List', () => {
     expect(within(screen.getByRole('listbox', { name: 'Field worker' })).queryByRole('option', { name: /Crossed|Excluded/ })).not.toBeInTheDocument()
   })
 
-  it('displays recorded restrictions, unassigned workers and safe date/name fallbacks', () => {
+  it('displays recorded restrictions and omits removed Field worker and Due columns from the table', () => {
     render(<AssignmentList fixture={fixture} />)
 
     expect(screen.getByText('Recorded Restricted Operations')).toBeVisible()
     expect(screen.getByText('valley Lower Valley (demo-south)')).toBeVisible()
     expect(within(fixtureRow('VALLEY-DONE')).getByText('Restricted Operations')).toBeVisible()
     expect(within(fixtureRow('RIDGE-DRAFT')).queryByText('Restricted Operations')).not.toBeInTheDocument()
-    expect(within(fixtureRow('RIDGE-DRAFT')).getByText('Not assigned')).toBeVisible()
-    expect(within(fixtureRow('VALLEY-CANCELLED')).getByText('demo-unnamed-worker')).toBeVisible()
-    expect(within(fixtureRow('RIDGE-DRAFT')).getByText('4 Oct 2026')).toBeVisible()
-    expect(within(fixtureRow('VALLEY-DONE')).getByText('4 Oct 2026')).toBeVisible()
-    expect(within(fixtureRow('VALLEY-COMPLETED')).getByText('—')).toBeVisible()
-    expect(within(fixtureRow('RIDGE-ASSIGNED')).getByText('—')).toBeVisible()
+    expect(within(table()).queryByRole('columnheader', { name: 'Field worker' })).not.toBeInTheDocument()
+    expect(within(table()).queryByRole('columnheader', { name: 'Due' })).not.toBeInTheDocument()
   })
 
   it('supports keyboard filtering and provides no row navigation or mutation controls', async () => {
@@ -148,7 +154,7 @@ describe('Assignment List', () => {
       expect(screen.getByRole('combobox', { name: 'Type: Task' })).toHaveFocus()
       expect(screen.getByRole('tab', { name: 'All 3' })).toBeVisible()
       expect(fixtureRow('VALLEY-DONE')).not.toHaveAttribute('tabindex')
-      await user.click(within(fixtureRow('VALLEY-DONE')).getByText('DEMO-FIELDWORK:VALLEY-DONE'))
+      await user.click(within(fixtureRow('VALLEY-DONE')).getByText('ASG-0004'))
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /create|edit|assign|dispatch|cancel|complete|restore/i })).not.toBeInTheDocument()
       expect(fetch).not.toHaveBeenCalled()

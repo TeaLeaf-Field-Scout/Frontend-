@@ -4,25 +4,27 @@ import { registerTestServer } from './fixtures.ts'
 const appURL = registerTestServer(test)
 const list = '/dev/reviews/assignments'
 const draft = `${list}/draft`
-const history = '/dev/reviews/history?section=assignments'
+const history = '/dev/reviews/history'
 const taskId = 'ASG-A06-DEMO/task:valley'
 const inspectionId = 'ASG-A06-DEMO/inspection:ridge'
+const assignedId = 'ASG-M02-DEMO/drainage:sibling'
 const taskTitle = 'Check the lower valley drains'
-const heading = 'Assignment Draft Edit Preview'
+const heading = 'Edit Assignment'
 const details = (id: string) => `${list}/${encodeURIComponent(id)}`
 const edit = (id: string) => `${draft}/${encodeURIComponent(id)}/edit`
 
 for (const width of [320, 1280]) {
-  test(`previews a recorded Draft and discards local changes at ${width}px`, async ({ page }) => {
+  test(`edits a recorded Draft, saves changes, and updates Assignment History at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const filters = '?status=draft&q=lower+valley&type=task'
     await page.goto(appURL(list + filters))
     const search = page.getByRole('searchbox', { name: 'Search assignments' })
     await expect(search).toHaveValue('lower valley')
     await expect(page.getByRole('tab', { name: 'Draft 1' })).toHaveAttribute('aria-selected', 'true')
-    await page.getByRole('link', { name: taskId }).press('Enter')
+    await page.getByRole('link', { name: 'ASG-0018' }).press('Enter')
     await expect(page).toHaveURL(appURL(details(taskId) + filters))
-    await page.getByRole('link', { name: 'Preview draft edits' }).press('Enter')
+    await expect(page.getByRole('button', { name: 'Remove Assignment' })).toBeVisible()
+    await page.getByRole('link', { name: 'Edit Assignment' }).press('Enter')
     await expect(page).toHaveURL(appURL(edit(taskId) + filters))
     await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     const title = page.getByRole('textbox', { name: 'Title', exact: true })
@@ -53,42 +55,71 @@ for (const width of [320, 1280]) {
     page.on('request', (request) => {
       if (['fetch', 'xhr'].includes(request.resourceType()) || request.method() !== 'GET') dataRequests.push(request.url())
     })
-    const validate = page.getByRole('button', { name: 'Validate draft preview' })
+
+    const saveChanges = page.getByRole('button', { name: 'Save changes' })
     await title.fill('')
-    await validate.press('Enter')
+    await saveChanges.press('Enter')
     await expect(title).toBeFocused()
     await expect(title).toHaveAccessibleDescription('Enter a title.')
-    await title.fill('Transient valley changes')
+
+    // Test Cancel behavior preserves original values.
+    await title.fill('Discard this edit')
+    await page.getByRole('link', { name: 'Cancel' }).press('Enter')
+    await expect(page).toHaveURL(appURL(details(taskId) + filters))
+    await expect(page.getByRole('heading', { name: `ASG-0018 · ${taskTitle}` })).toBeVisible()
+
+    // Reopen Edit Assignment and save real changes.
+    await page.getByRole('link', { name: 'Edit Assignment' }).press('Enter')
+    await title.fill('Check lower valley drains and culverts')
     await estate.selectOption('demo-hill')
     await expect(division).toHaveValue('')
     await expect(worker).toHaveValue('')
     await division.selectOption('ridge')
     await expect(worker.getByRole('option', { name: 'Demo Worker Sedge' })).toHaveCount(0)
     await worker.selectOption('draft-demo-worker-alder')
-    await validate.press('Enter')
-    await expect(page.getByRole('status').filter({ hasText: 'Preview validation passed.' })).toBeVisible()
+    await saveChanges.press('Enter')
     expect(dataRequests).toEqual([])
 
-    await page.reload()
-    await expect(title).toHaveValue(taskTitle)
-    await expect(worker).toHaveValue('draft-demo-worker-sedge')
-    await expect(page.getByText('Preview validation passed.', { exact: false })).toHaveCount(0)
-    await title.fill('Discard this edit')
-    await page.getByRole('link', { name: 'Discard changes and return to Assignment Details' }).press('Enter')
     await expect(page).toHaveURL(appURL(details(taskId) + filters))
-    await expect(page.getByRole('heading', { name: `${taskId} · ${taskTitle}` })).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Recorded assignment activity' })).toHaveText('Synthetic drainage draft recorded.')
-    await page.goBack()
-    await expect(title).toHaveValue(taskTitle)
-    await page.goForward()
-    await expect(page).toHaveURL(appURL(details(taskId) + filters))
-    await page.getByRole('link', { name: 'Back to Fieldwork Assignments' }).press('Enter')
-    await expect(page).toHaveURL(appURL(list + filters))
-    await expect(search).toHaveValue('lower valley')
-    await expect(page.getByRole('link', { name: taskId })).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Draft 1' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: 'ASG-0018 · Check lower valley drains and culverts' })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Recorded assignment activity' })).toContainText('Assignment details updated by Malini Fernando')
   })
 }
+
+test('edits and removes an eligible unstarted Assigned assignment and updates Decision History', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(appURL(details(assignedId)))
+  await expect(page.getByRole('heading', { name: 'ASG-0010 · Clear the ridge drainage channels' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit Assignment' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove Assignment' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Edit Assignment' }).click()
+  await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Clear secondary ridge drainage channels')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+
+  await expect(page).toHaveURL(appURL(details(assignedId)))
+  await expect(page.getByRole('heading', { name: 'ASG-0010 · Clear secondary ridge drainage channels' })).toBeVisible()
+
+  // Remove Assignment confirmation and removal from active list.
+  await page.getByRole('button', { name: 'Remove Assignment' }).click()
+  const modal = page.getByRole('dialog', { name: `Remove assignment ${assignedId}?` })
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'Confirm removal' }).click()
+  await expect(modal.getByText('Enter a cancellation reason')).toBeVisible()
+  await modal.getByLabel(/Cancellation reason/).fill('Merged into main ridge drainage inspection')
+  await modal.getByRole('button', { name: 'Confirm removal' }).click()
+
+  await expect(page).toHaveURL(appURL(list))
+  await expect(page.getByRole('table', { name: 'Fieldwork assignments' }).getByText('ASG-0010')).toHaveCount(0)
+
+  // Verify Assignment History records the update and cancellation.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Decision History' }).click()
+  const asgHistory = page.getByRole('table', { name: 'Assignment history' })
+  await expect(asgHistory.getByRole('link', { name: 'ASG-0010' })).toHaveCount(2)
+  await expect(asgHistory.getByText('Assignment updated')).toBeVisible()
+  await expect(asgHistory.getByText('Assignment cancelled')).toBeVisible()
+})
 
 test('opens the recorded Inspection directly and preserves History context', async ({ page }) => {
   await page.goto(appURL(edit(inspectionId) + '?from=history'))
@@ -97,22 +128,27 @@ test('opens the recorded Inspection directly and preserves History context', asy
   await expect(page.getByRole('combobox', { name: 'Field worker (optional)' })).toHaveValue('')
   await page.getByRole('link', { name: 'Back to Assignment Details' }).press('Enter')
   await expect(page).toHaveURL(appURL(details(inspectionId) + '?from=history'))
-  await page.getByRole('link', { name: 'Back to Assignment History' }).press('Enter')
+  await page.getByRole('link', { name: 'Back to Decision History' }).press('Enter')
   await expect(page).toHaveURL(appURL(history))
-  await expect(page.getByRole('table', { name: 'Completed assignments' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Recorded observation decisions' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Completed assignments' }).getByText(inspectionId)).toHaveCount(0)
+  await expect(page.getByRole('table', { name: 'Assignment history' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Observation history' })).toBeVisible()
+  await expect(page.getByRole('table', { name: 'Assignment history' }).getByText(inspectionId)).toHaveCount(0)
 })
 
-test('withholds edit entries and masks direct edit requests for non-Draft records', async ({ page }) => {
-  const nonDraftIds = ['ASG-M02-DEMO/drainage:ridge', 'ASG-M02-DEMO/drainage:sibling', 'ASG-M02-DEMO/inspection:valley',
-    'ASG-M02-DEMO/recent', 'ASG-M02-DEMO/cancelled']
-  for (const id of nonDraftIds) {
+test('withholds edit and remove entries and masks direct edit requests for started, Done, Completed, and Cancelled records', async ({ page }) => {
+  const lockedIds = [
+    'ASG-M02-DEMO/drainage:ridge',
+    'ASG-M02-DEMO/inspection:valley',
+    'ASG-M02-DEMO/recent',
+    'ASG-M02-DEMO/cancelled',
+  ]
+  for (const id of lockedIds) {
     await page.goto(appURL(details(id)))
-    await expect(page.getByRole('link', { name: 'Preview draft edits' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Edit Assignment' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Remove Assignment' })).toHaveCount(0)
     await page.goto(appURL(edit(id)))
     await expect(page.getByText('Assignment unavailable')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Validate draft preview' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
   }
 })
 
@@ -120,14 +156,14 @@ test('masks excluded and missing records while identifying a resolved incomplete
   for (const id of ['ASG-M02-DEMO/crossed', 'ASG-M02-DEMO/outside', 'missing']) {
     await page.goto(appURL(edit(id)))
     await expect(page.getByText('Assignment unavailable')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Validate draft preview' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
   }
   const incompleteId = 'DEMO-FIELDWORK:RIDGE-DRAFT'
   await page.goto(appURL(details(incompleteId)))
   await expect(page.getByRole('heading', { name: /Inspect ridge drains/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Preview draft edits' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Edit Assignment' })).toHaveCount(0)
   await page.goto(appURL(edit(incompleteId)))
-  await expect(page.getByText('Draft data incomplete')).toBeVisible()
+  await expect(page.getByText('Assignment data incomplete')).toBeVisible()
 })
 
 test('keeps create, edit and opaque Details paths distinct and masks an ambiguous Draft', async ({ page }) => {
@@ -149,7 +185,7 @@ test('keeps create, edit and opaque Details paths distinct and masks an ambiguou
   for (const [id, title] of [['new', 'Literal new Draft'], ['draft/new', 'Encoded slash Draft']]) {
     await page.goto(appURL(details(id)))
     await expect(page.getByRole('heading', { name: `${id} · ${title}` })).toBeVisible()
-    await page.getByRole('link', { name: 'Preview draft edits' }).press('Enter')
+    await page.getByRole('link', { name: 'Edit Assignment' }).press('Enter')
     await expect(page).toHaveURL(appURL(edit(id)))
     await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)

@@ -4,7 +4,7 @@ import {
   FilterSelect, PageHeader, SearchInput, Tabs, tabPanelProps,
 } from '@/shared/components'
 import {
-  assignmentStatuses, defaultAssignmentListFilters, formatAssignmentDueDate, pairKey, scopedAssignmentList,
+  assignmentDisplayId, assignmentStatuses, defaultAssignmentListFilters, pairKey, scopedAssignmentList,
   type AssignmentListFilters, type AssignmentListFixture, type AssignmentStatus,
 } from './assignmentListModel'
 import styles from './AssignmentList.module.css'
@@ -46,7 +46,10 @@ export function AssignmentList({ fixture, navigation }: {
   const filters = { status, search, type, division, worker }
   const term = search.trim().toLowerCase()
   const filtered = assignments.filter((row) =>
-    (!term || row.id.toLowerCase().includes(term) || row.title.toLowerCase().includes(term)) &&
+    (!term ||
+      row.id.toLowerCase().includes(term) ||
+      assignmentDisplayId(row.id).toLowerCase().includes(term) ||
+      row.title.toLowerCase().includes(term)) &&
     (!type || (row.type ?? 'inspection') === type) &&
     (!division || pairKey(row) === division) &&
     (!worker || (row.worker && JSON.stringify(row.worker.id) === worker)),
@@ -110,7 +113,7 @@ export function AssignmentList({ fixture, navigation }: {
               ? <EmptyState title="No assignments available" message="There are no recorded assignments in this demo scope." />
               : <EmptyState title="No matching assignments" message="Change the status tab or filters." />}
             columns={[
-              { id: 'assignment', header: 'Assignment', cell: (row) => navigation?.renderAssignment(row.id, filters) ?? row.id },
+              { id: 'assignment', header: 'Assignment', cell: (row) => navigation?.renderAssignment(row.id, filters) ?? assignmentDisplayId(row.id) },
               { id: 'division', header: 'Division', cell: (row) => {
                 const location = divisionByKey.get(pairKey(row))
                 return (
@@ -120,9 +123,6 @@ export function AssignmentList({ fixture, navigation }: {
                   </span>
                 )
               } },
-              { id: 'worker', header: 'Field worker', cell: (row) => row.worker
-                ? workerNames.get(JSON.stringify(row.worker.id)) : 'Not assigned' },
-              { id: 'due', header: 'Due', cell: (row) => formatAssignmentDueDate(row.dueDate) },
               { id: 'status', header: 'Status', cell: (row) => {
                 const recorded = assignmentStatuses[row.status]
                 return <Badge tone={recorded.tone}>{recorded.label}</Badge>

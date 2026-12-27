@@ -104,6 +104,8 @@ export function ReviewDashboardPage({
                       let to: string | undefined = item.to
                       if (preview) {
                         if (item.to.startsWith('/review/observations/')) to = observationPath(item.id)
+                        else if (item.to.startsWith('/review/corrections/')) to = reviewPreviewPaths.correction(item.id)
+                        else if (item.to.startsWith('/review/quarantine/divisions/')) to = reviewPreviewPaths.divisionQuarantine(item.id)
                         else if (item.to === `${reviewPaths.quarantine}/${item.id}`) to = quarantinePath
                         else to = undefined
                       }

@@ -3,15 +3,25 @@
  * designs are silent, the rule is the most conservative reading and is recorded in
  * docs/phase5-review-completion-report.md ("Interpretations").
  */
+import {
+  FLAG_CATEGORIES,
+  FLAG_REASONS,
+  type FlagCategory,
+  type FlagReason,
+} from './checklist'
 import type {
   ApproveCorrectionInput,
   ExpertDiagnosisInput,
+  FieldworkAssignmentUpdateInput,
   Correction,
   CorrectionRequestInput,
   CorrectionStatus,
   FlagInput,
+  QuarantineAssignmentInput,
+  QuarantineAssignmentUpdateInput,
   ReferralInput,
   RejectCorrectionInput,
+  RemoveAssignmentInput,
   ReviewDecision,
   ReviewStatus,
   ReviewWorkspace,
@@ -71,17 +81,18 @@ export function scopedDivisionOperations({ estates, divisions, divisionQuarantin
   return { divisions: scopedDivisions, records }
 }
 
-const recordedObservationOutcomes: Partial<Record<ReviewDecision['type'], ReviewDecision['outcome']>> = {
-  verification: 'verified',
-  flag: 'flagged',
-  correction: 'correction_requested',
-  referral: 'referred',
+const recordedObservationOutcomes: Partial<Record<ReviewDecision['type'], readonly ReviewDecision['outcome'][]>> = {
+  verification: ['verified', 'process_ended'],
+  flag: ['flagged', 'process_ended'],
+  correction: ['correction_requested', 'correction_approved', 'correction_rejected', 'revision_applied'],
+  referral: ['referred', 'process_ended'],
+  review: ['review_started', 'resubmitted', 'process_ended'],
 }
 
 export function scopedObservationDecisions({ decisions, observations, estates, divisions }: ReviewWorkspace) {
   return decisions.flatMap((decision) => {
-    const outcome = recordedObservationOutcomes[decision.type]
-    if (!outcome || outcome !== decision.outcome
+    const allowedOutcomes = recordedObservationOutcomes[decision.type]
+    if (!allowedOutcomes || !allowedOutcomes.includes(decision.outcome)
       || typeof decision.id !== 'string' || !decision.id.trim()
       || typeof decision.targetId !== 'string' || !decision.targetId.trim()
       || decisions.filter(({ id }) => id === decision.id).length !== 1) return []
@@ -140,7 +151,7 @@ export const WORKFLOW_TRANSITIONS: Readonly<Record<ReviewStatus, Readonly<Partia
   flagged: { requestCorrection: 'correction_requested', endProcess: 'history' },
   correction_requested: { resubmit: 'resubmitted' },
   resubmitted: { startResubmittedReview: 'in_review' },
-  referred: { recordExpertDecision: 'decision' },
+  referred: { recordExpertDecision: 'decision', endProcess: 'history' },
   decision: { endProcess: 'history' },
 }
 
@@ -178,9 +189,23 @@ export function canRecordDiagnosis(status: ReviewStatus): boolean {
   return canTransition(status, 'recordExpertDecision')
 }
 
-/** End Process (to History) is offered from Verified, Flagged and Decision, and only once. */
-export function canEndProcess(status: ReviewStatus, processEndedAt: string | null): boolean {
-  return processEndedAt === null && canTransition(status, 'endProcess')
+/**
+ * An observation is completed/archived and strictly read-only when `archivedAt` or
+ * `processEndedAt` is recorded. Historical decision records alone do not archive an observation.
+ */
+export function isObservationArchived(
+  observation: { archivedAt?: string | null; processEndedAt?: string | null },
+): boolean {
+  return Boolean(observation.archivedAt || observation.processEndedAt)
+}
+
+/** End Process (to History) is offered from Verified, Flagged and Decision, and only once while active. */
+export function canEndProcess(
+  status: ReviewStatus,
+  processEndedAt: string | null,
+  archivedAt: string | null = null,
+): boolean {
+  return processEndedAt === null && archivedAt === null && canTransition(status, 'endProcess')
 }
 
 /** REV-10: only a resubmitted revision can be compared and approved. */
@@ -234,12 +259,34 @@ export function verifyErrors(input: VerifyInput): FieldErrors {
   return {}
 }
 
-/** REV-05: Reason * and Explanation * are required. */
+/** REV-05: Valid Reason * and Explanation * are required (including explicit explanation for Other). */
 export function flagErrors(input: FlagInput): FieldErrors {
   const errors: FieldErrors = {}
-  if (blank(input.reason)) errors.reason = 'Select a reason'
-  if (blank(input.explanation)) errors.explanation = 'Add a note explaining the flag before continuing'
+  const reason = input.reason.trim()
+  const category = input.category.trim()
+  if (!reason) {
+    errors.reason = 'Select a reason'
+  } else if (!(FLAG_REASONS as readonly string[]).includes(reason)) {
+    errors.reason = 'Select a valid flag reason'
+  }
+  if (!category || !(FLAG_CATEGORIES as readonly string[]).includes(category)) {
+    errors.category = 'Select a valid concern category'
+  }
+  if (blank(input.explanation)) {
+    errors.explanation =
+      reason === ('Other' satisfies FlagReason)
+        ? 'Enter an explanation when selecting Other'
+        : 'Add a note explaining the flag before continuing'
+  }
   return errors
+}
+
+export function formatFlagDecisionNote(input: Pick<FlagInput, 'reason' | 'category' | 'explanation'>): string {
+  const reason = input.reason.trim()
+  const category = input.category.trim() as FlagCategory
+  const explanation = input.explanation.trim()
+  const header = category ? `${reason} (${category})` : reason
+  return header ? `${header}: ${explanation}` : explanation
 }
 
 /** REV-06: at least one item and "Message to field worker *". */
@@ -285,6 +332,141 @@ export function rejectErrors(input: RejectCorrectionInput): FieldErrors {
   if (blank(input.reason)) errors.reason = 'Select a reason'
   if (blank(input.message)) errors.message = 'A message is required when rejecting a correction'
   return errors
+}
+
+const PRIORITIES: readonly string[] = ['Low', 'Medium', 'High']
+
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+/** Quarantine Assignment form validation (draft vs assigned). */
+export function quarantineAssignmentErrors(input: QuarantineAssignmentInput): FieldErrors {
+  const errors: FieldErrors = {}
+  if (blank(input.quarantineId)) errors.quarantineId = 'Quarantine reference is required'
+  if (blank(input.estateId)) errors.estateId = 'Select an estate'
+  if (blank(input.divisionId)) errors.divisionId = 'Select a division'
+  if (blank(input.title)) errors.title = 'Enter the assignment title'
+  if (blank(input.instructions)) errors.instructions = 'Enter supervisor instructions'
+  if (blank(input.objective)) errors.objective = 'Enter the assignment objective'
+  if (blank(input.inspectionFocus)) errors.inspectionFocus = 'Enter the inspection focus'
+  if (blank(input.monitoringWindow)) errors.monitoringWindow = 'Enter the monitoring window'
+  if (!PRIORITIES.includes(input.priority)) errors.priority = 'Select a priority'
+  if (!isValidIsoCalendarDate(input.dueDate)) errors.dueDate = 'Enter a valid due date'
+  if (input.status === 'assigned') {
+    if (input.fieldWorkerIds.length === 0) errors.fieldWorkerIds = 'Select at least one available Field Worker'
+    if (!input.authorised) errors.authorised = 'Authorise this Quarantine Assignment to assign it'
+  }
+  return errors
+}
+
+export interface PreWorkAssignmentState {
+  status: string
+  kind?: 'full' | 'summary'
+  acceptedAt?: string | null
+  submittedAt?: string | null
+  completedAt?: string | null
+  cancelledAt?: string | null
+  observationIds?: readonly string[] | null
+}
+
+/**
+ * Assignment edit & removal lock rules:
+ * - Draft: Edit and Remove allowed.
+ * - Assigned (before work starts: not accepted, no observations, not submitted/completed): Edit and Remove allowed.
+ * - In progress, Done (submitted), Completed, Cancelled, Reassigned, or Summary-only records: prohibited.
+ */
+export function assignmentPreWorkLock(assignment: PreWorkAssignmentState): string | null {
+  if (assignment.kind === 'summary') {
+    return 'Summary records cannot be modified.'
+  }
+  if (assignment.status === 'draft') {
+    return null
+  }
+  if (assignment.status === 'assigned') {
+    if (assignment.acceptedAt) {
+      return 'This assignment can no longer be modified because the Field Worker has already accepted it.'
+    }
+    if (assignment.observationIds && assignment.observationIds.length > 0) {
+      return 'This assignment can no longer be modified because evidence has been submitted for it.'
+    }
+    if (assignment.submittedAt || assignment.completedAt) {
+      return 'This assignment can no longer be modified because fieldwork has already progressed.'
+    }
+    return null
+  }
+  if (assignment.status === 'in_progress') {
+    return 'This assignment can no longer be modified because the Field Worker has started the fieldwork.'
+  }
+  if (assignment.status === 'submitted') {
+    return 'This assignment can no longer be modified because the Field Worker has submitted it (Done).'
+  }
+  if (assignment.status === 'completed') {
+    return 'This assignment can no longer be modified because it is completed.'
+  }
+  if (assignment.status === 'cancelled') {
+    return 'This assignment has already been cancelled.'
+  }
+  if (assignment.status === 'reassigned') {
+    return 'This assignment can no longer be modified because it has been reassigned.'
+  }
+  return 'This assignment cannot be modified in its current status.'
+}
+
+export function canModifyPreWorkAssignment(assignment: PreWorkAssignmentState): boolean {
+  return assignmentPreWorkLock(assignment) === null
+}
+
+export function quarantineAssignmentUpdateErrors(input: QuarantineAssignmentUpdateInput): FieldErrors {
+  const errors: FieldErrors = {}
+  if (blank(input.title)) errors.title = 'Enter the assignment title'
+  if (blank(input.instructions)) errors.instructions = 'Enter supervisor instructions'
+  if (blank(input.objective)) errors.objective = 'Enter the assignment objective'
+  if (blank(input.inspectionFocus)) errors.inspectionFocus = 'Enter the inspection focus'
+  if (blank(input.monitoringWindow)) errors.monitoringWindow = 'Enter the monitoring window'
+  if (!PRIORITIES.includes(input.priority)) errors.priority = 'Select a priority'
+  if (!isValidIsoCalendarDate(input.dueDate)) errors.dueDate = 'Enter a valid due date'
+  if (input.status !== 'draft' && input.status !== 'assigned') {
+    errors.status = 'Status must be draft or assigned'
+  } else if (input.status === 'assigned') {
+    if (!input.fieldWorkerId || blank(input.fieldWorkerId)) {
+      errors.fieldWorkerId = 'Select an available Field Worker'
+    }
+    if (!input.authorised) {
+      errors.authorised = 'Authorise this Quarantine Assignment to assign it'
+    }
+  }
+  return errors
+}
+
+export function fieldworkAssignmentUpdateErrors(input: FieldworkAssignmentUpdateInput): FieldErrors {
+  const errors: FieldErrors = {}
+  if (blank(input.estateId)) errors.estateId = 'Choose an available estate.'
+  if (blank(input.divisionId)) errors.divisionId = 'Choose a division in the selected estate.'
+  if (blank(input.title)) errors.title = 'Enter a title.'
+  if (blank(input.instructions)) errors.instructions = 'Enter instructions.'
+  if (!PRIORITIES.includes(input.priority)) errors.priority = 'Choose a priority.'
+  if (!isValidIsoCalendarDate(input.dueDate)) errors.dueDate = 'Enter a valid due date.'
+  if (input.status !== 'draft' && input.status !== 'assigned') {
+    errors.status = 'Choose Draft or Assigned.'
+  } else if (input.status === 'assigned' && (!input.fieldWorkerId || blank(input.fieldWorkerId))) {
+    errors.workerId = 'Select an available Field Worker to assign this assignment.'
+  }
+  if (input.taskInputs) {
+    const normalized = input.taskInputs.map((label) => label.trim().toLowerCase())
+    if (normalized.some((label) => !label)) {
+      errors.inputs = 'Name each task input or remove it.'
+    } else if (new Set(normalized).size !== normalized.length) {
+      errors.inputs = 'Use a different name for each task input.'
+    }
+  }
+  return errors
+}
+
+export function removeAssignmentErrors(input: RemoveAssignmentInput): FieldErrors {
+  return blank(input.reason) ? { reason: 'Enter a cancellation reason' } : {}
 }
 
 // ── Derived views (REV-01 dashboard) ─────────────────────────────────────────

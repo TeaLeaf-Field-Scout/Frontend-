@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge, Card, DataTable, DemoDataBadge, DescriptionList, EmptyState, PageHeader } from '@/shared/components'
 import { AssignmentActivity } from './AssignmentActivity'
-import { assignmentStatuses, formatAssignmentDueDate, parseAssignmentTimestamp, type AssignmentStatus } from './assignmentListModel'
+import { assignmentDisplayId, assignmentStatuses, formatAssignmentDueDate, parseAssignmentTimestamp, type AssignmentStatus } from './assignmentListModel'
 import {
   assignmentDetails, assignmentUnavailableMessage, notRecorded, recordedDateTime, recordedDivision, recordedWorker,
   type AssignmentReadFixture, type AssignmentReadRecord, type TaskRequirementSummary,
@@ -89,13 +89,15 @@ export function AssignmentDetails({ fixture, assignmentId, back, renderActions }
     ? priorityTones[priority as keyof typeof priorityTones] : null
   const inspectionRequirements = record.inspectionRequirements?.filter(({ section, fields }) => section.trim() && fields.trim())
 
+  const displayId = assignmentDisplayId(record.id)
+
   return (
     <div className={styles.page}>
-      <PageHeader title={`${record.id} · ${record.title}`} subtitle={record.kind === 'summary' ? 'Summary record' : undefined}
+      <PageHeader title={`${displayId} · ${record.title}`} subtitle={record.kind === 'summary' ? 'Summary record' : undefined}
         actions={<><DemoDataBadge />{renderActions?.(record)}</>} back={back} />
       <Card title="Assignment details">
         <DescriptionList columns={2} items={[
-          { label: 'Assignment ID', value: record.id },
+          { label: 'Assignment ID', value: displayId },
           { label: 'Type', value: type },
           { label: 'Estate', value: estate ? `${record.estateId} · ${estate}` : record.estateId },
           { label: 'Division', value: recordedDivision(fixture, record) },

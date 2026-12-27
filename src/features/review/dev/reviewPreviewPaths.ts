@@ -13,6 +13,10 @@ export const quarantineSegment = 'quarantine'
 export const quarantinePath = `${queuePath}/${quarantineSegment}`
 export const divisionQuarantineSegment = 'division-quarantine'
 export const divisionQuarantinePath = `${queuePath}/${divisionQuarantineSegment}`
+export const divisionQuarantineNewSegment = `${divisionQuarantineSegment}/new`
+export const divisionQuarantineNewPath = `${queuePath}/${divisionQuarantineNewSegment}`
+export const divisionQuarantineDetailSegment = `${divisionQuarantineSegment}/:quarantineId`
+export const quarantineAssignmentNewSegment = `${divisionQuarantineSegment}/:quarantineId/assignments/new`
 export const historySegment = 'history'
 export const historyPath = `${queuePath}/${historySegment}`
 export const observationSegment = 'observations'
@@ -56,12 +60,29 @@ export const reviewPreviewPaths = {
   referrals: (search = '') => `${referralsPath}${referralSearch(search)}`,
   expertDiagnosis: (id: string, search = '') => `${referralsPath}/${encodeURIComponent(id)}/diagnosis${referralSearch(search)}`,
   quarantineRecord: (id: string) => `${quarantinePath}/${encodeURIComponent(id)}`,
+  divisionQuarantineNew: (params?: { estate?: string; division?: string }) => {
+    const query = new URLSearchParams()
+    if (params?.estate) query.set('estate', params.estate)
+    if (params?.division) query.set('division', params.division)
+    const suffix = query.toString()
+    return suffix ? `${divisionQuarantineNewPath}?${suffix}` : divisionQuarantineNewPath
+  },
+  divisionQuarantine: (id: string) => `${divisionQuarantinePath}/${encodeURIComponent(id)}`,
+  quarantineAssignmentNew: (id: string) => `${divisionQuarantinePath}/${encodeURIComponent(id)}/assignments/new`,
   queue: (search = '') => `${queuePath}${queueSearch(search)}`,
   observation,
+  decision: (id: string, kind: 'verify' | 'flag' | 'request-correction' | 'refer', search = '') =>
+    `${observation(id)}/${kind === 'request-correction' ? 'correction' : kind}${queueSearch(search)}`,
   compare: (id: string, search = '') => `${observation(id)}/compare${queueSearch(search)}`,
   correctionQueue: (search = '') => `${correctionQueuePath}${correctionStatus(search)}`,
   correction: (id: string, search = '') => `${correction(id)}${correctionStatus(search)}`,
   correctionCompare: (id: string, search = '') => `${correction(id)}/compare${correctionStatus(search)}`,
+  correctionApprove: (id: string, search = '') => `${correction(id)}/approve${correctionStatus(search)}`,
+  correctionReject: (id: string, search = '') => `${correction(id)}/reject${correctionStatus(search)}`,
+}
+
+export function divisionQuarantineLinkPath(id: unknown): string | undefined {
+  return isPreviewRecordId(id) && id !== 'new' ? reviewPreviewPaths.divisionQuarantine(id) : undefined
 }
 
 export function resolvePreviewQuarantineRecord(records: readonly QuarantineItem[], id: unknown) {

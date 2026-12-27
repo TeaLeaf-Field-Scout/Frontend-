@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
+import { Badge, Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
 import { archivedObservationOrigin } from '../../dev/observationQueueNavigation'
 import { dashboardPath, observationLinkPath } from '../../dev/reviewPreviewPaths'
+import type { DecisionOutcome, ReviewObservation } from '../../domain/models'
 import { scopedObservationDecisions, scopedObservationQueue } from '../../domain/rules'
 import { OutcomeBadge, QueryBoundary } from '../components/badges'
 import { compareOperationalDates, notRecorded, recordedOperationalDate, validatedRecordedDate } from '../components/format'
@@ -9,70 +10,162 @@ import { IdLink } from '../components/parts'
 import styles from '../components/review.module.css'
 import { useReviewWorkspace } from '../services/queries'
 
-export function DecisionHistoryPage({ additionalSection }: { additionalSection?: ReactNode } = {}) {
+type ObservationHistoryRow =
+  | {
+      rowKey: string
+      kind: 'decision'
+      decisionId: string
+      outcome: DecisionOutcome
+      observation: ReviewObservation
+      id: string
+      path: string | undefined
+      date: ReturnType<typeof validatedRecordedDate>
+      opDate: ReturnType<typeof recordedOperationalDate>
+      archived: boolean
+    }
+  | {
+      rowKey: string
+      kind: 'archive'
+      index: number
+      observation: ReviewObservation
+      id: string
+      path: string | undefined
+      date: ReturnType<typeof validatedRecordedDate>
+      opDate: ReturnType<typeof recordedOperationalDate>
+    }
+
+function compareHistoryRows(a: ObservationHistoryRow, b: ObservationHistoryRow): number {
+  const dayCmp = (b.date?.day ?? '').localeCompare(a.date?.day ?? '')
+  if (dayCmp !== 0) return dayCmp
+  if (a.kind === 'decision' && b.kind === 'decision') {
+    return b.decisionId.localeCompare(a.decisionId)
+  }
+  if (a.kind === 'archive' && b.kind === 'archive') {
+    return compareOperationalDates(a.opDate, b.opDate) || a.id.localeCompare(b.id) || a.index - b.index
+  }
+  const opCmp = compareOperationalDates(a.opDate, b.opDate)
+  if (opCmp !== 0) return opCmp
+  return a.kind === 'archive' ? -1 : 1
+}
+
+export function DecisionHistoryPage({ assignmentHistorySection }: { assignmentHistorySection?: ReactNode } = {}) {
   const query = useReviewWorkspace()
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Decision History" back={{ to: dashboardPath, label: 'Back to Dashboard' }}
-        subtitle="Archived observations and selected decisions recorded in this fixture workspace." />
-      {additionalSection}
+      <PageHeader
+        title="Decision History"
+        back={{ to: dashboardPath, label: 'Back to Dashboard' }}
+        subtitle="Observation and assignment history recorded in this fixture workspace."
+      />
       <QueryBoundary query={query} label="decision history">
         {(workspace) => {
           const { archived } = scopedObservationQueue(workspace)
-          const archives = archived
-            .map((observation, index) => {
+          const decisions = scopedObservationDecisions(workspace)
+          const hasEndProcessDecision = new Set(
+            decisions
+              .filter(({ decision }) => decision.outcome === 'process_ended')
+              .map(({ observation }) => observation.id),
+          )
+
+          const decisionRows: ObservationHistoryRow[] = decisions.map(({ decision, observation }) => {
+            const id = observation.id
+            const path = observationLinkPath(id)
+            const date = validatedRecordedDate(decision.decidedAt)
+            const opDate = typeof decision.decidedAt === 'string' ? recordedOperationalDate(decision.decidedAt) : undefined
+            return {
+              rowKey: `decision:${decision.id}`,
+              kind: 'decision',
+              decisionId: decision.id,
+              outcome: decision.outcome,
+              observation,
+              id,
+              path,
+              date,
+              opDate,
+              archived: Boolean(observation.archivedAt),
+            }
+          })
+
+          const archiveRows: ObservationHistoryRow[] = archived
+            .map((observation, index) => ({ observation, index }))
+            .filter(({ observation }) => !hasEndProcessDecision.has(observation.id))
+            .map(({ observation, index }) => {
               const id = typeof observation.id === 'string' ? observation.id : ''
               const path = id && id === id.trim() ? observationLinkPath(id) : undefined
-              const date = observation.archivedAt ? recordedOperationalDate(observation.archivedAt) : undefined
-              return { observation, index, id, path, date }
+              const date = observation.archivedAt ? validatedRecordedDate(observation.archivedAt) : undefined
+              const opDate = observation.archivedAt ? recordedOperationalDate(observation.archivedAt) : undefined
+              return {
+                rowKey: `archive:${index}:${id}`,
+                kind: 'archive',
+                index,
+                observation,
+                id,
+                path,
+                date,
+                opDate,
+              }
             })
-            .sort((a, b) => compareOperationalDates(a.date, b.date) || a.id.localeCompare(b.id) || a.index - b.index)
 
-          // Preserve the legacy recorded-day order and use the same ID tie-break for undated rows.
-          const rows = scopedObservationDecisions(workspace)
-            .map((row) => ({ ...row, date: validatedRecordedDate(row.decision.decidedAt) }))
-            .sort((a, b) => (b.date?.day ?? '').localeCompare(a.date?.day ?? '') || b.decision.id.localeCompare(a.decision.id))
+          const observationHistoryRows = [...decisionRows, ...archiveRows].sort(compareHistoryRows)
+
           return (
             <>
-              <Card title="Archived Observations">
+              <Card title="Observation History">
                 <DataTable
-                  caption="Archived observations"
-                  rows={archives}
-                  rowKey={({ index }) => String(index)}
-                  empty={<EmptyState title="No archived observations available" />}
+                  caption="Observation history"
+                  rows={observationHistoryRows}
+                  rowKey={(row) => row.rowKey}
+                  empty={
+                    <EmptyState
+                      title="No observation history available"
+                      message="This workspace has no recorded observation decisions or archived observations to display."
+                      icon="history"
+                    />
+                  }
                   columns={[
                     {
-                      id: 'observation', header: 'Observation', cell: ({ id, path }) => path
-                        ? <IdLink to={path} state={archivedObservationOrigin}>{id}</IdLink>
-                        : id.trim() ? `${id} · unavailable` : 'Observation ID unavailable',
-                    },
-                    { id: 'estate', header: 'Estate', cell: ({ observation }) => observation.estate.name || observation.estate.id },
-                    { id: 'division', header: 'Division', cell: ({ observation }) => observation.division.name || observation.division.id },
-                    { id: 'archived', header: 'Archived', cell: ({ date }) => date?.label ?? notRecorded },
-                  ]}
-                />
-              </Card>
-              <Card>
-                <DataTable
-                  caption="Recorded observation decisions"
-                  rows={rows}
-                  rowKey={({ decision }) => decision.id}
-                  empty={<EmptyState title="No decision history available"
-                    message="This preview has no recorded observation decisions to display for this workspace." icon="history" />}
-                  columns={[
-                    {
-                      id: 'observation', header: 'Observation', cell: ({ observation }) => {
-                        const path = observationLinkPath(observation.id)
-                        return path ? <IdLink to={path}>{observation.id}</IdLink> : `${observation.id} · unavailable`
+                      id: 'observation',
+                      header: 'Observation',
+                      cell: (row) => {
+                        if (!row.path) {
+                          return row.id.trim() ? `${row.id} · unavailable` : 'Observation ID unavailable'
+                        }
+                        const fromArchive = row.kind === 'archive' || row.archived
+                        return (
+                          <IdLink to={row.path} state={fromArchive ? archivedObservationOrigin : undefined}>
+                            {row.id}
+                          </IdLink>
+                        )
                       },
                     },
-                    { id: 'division', header: 'Division', cell: ({ observation }) => observation.division.name || observation.division.id },
-                    { id: 'decision', header: 'Recorded decision', cell: ({ decision }) => <OutcomeBadge outcome={decision.outcome} /> },
-                    { id: 'date', header: 'Date', cell: ({ date }) => date?.label ?? notRecorded },
+                    {
+                      id: 'division',
+                      header: 'Division',
+                      cell: ({ observation }) => observation.division.name || observation.division.id,
+                    },
+                    {
+                      id: 'decision',
+                      header: 'Decision',
+                      cell: (row) =>
+                        row.kind === 'decision' ? (
+                          <span className={styles.chipsInline}>
+                            <OutcomeBadge outcome={row.outcome} />
+                            {row.archived && row.outcome !== 'process_ended' && <Badge tone="neutral">Archived</Badge>}
+                          </span>
+                        ) : (
+                          <Badge tone="neutral">Archived</Badge>
+                        ),
+                    },
+                    {
+                      id: 'date',
+                      header: 'Date',
+                      cell: ({ date }) => date?.label ?? notRecorded,
+                    },
                   ]}
                 />
               </Card>
+              {assignmentHistorySection}
             </>
           )
         }}

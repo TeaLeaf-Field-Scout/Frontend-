@@ -10,9 +10,9 @@ describe('Assignment Details and Activity', () => {
   it('shows full recorded details, fieldwork requirements and activity in source order', () => {
     render(<AssignmentDetails fixture={fixture} assignmentId={ids.task} />)
 
-    expect(screen.getByRole('heading', { level: 1, name: `${ids.task} · Clear the ridge drainage channels` })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1, name: 'ASG-0009 · Clear the ridge drainage channels' })).toBeVisible()
     expect(screen.getByText('Demo data')).toBeVisible()
-    expect(fact('Assignment ID')).toHaveTextContent(ids.task)
+    expect(fact('Assignment ID')).toHaveTextContent('ASG-0009')
     expect(fact('Type')).toHaveTextContent('Task')
     expect(fact('Estate')).toHaveTextContent('demo-hill · Demo Hill Estate')
     expect(fact('Division')).toHaveTextContent('ridge · Upper Ridge')
@@ -85,29 +85,30 @@ describe('Assignment Details and Activity', () => {
 })
 
 describe('Assignment History', () => {
-  it('renders scoped completed records in order, with explicit missing and invalid times', () => {
+  it('renders scoped completed and historical assignment records in order, with explicit missing and invalid times', () => {
     render(<AssignmentHistory fixture={fixture} />)
-    const table = screen.getByRole('table', { name: 'Completed assignments' })
+    const table = screen.getByRole('table', { name: 'Assignment history' })
 
     expect(screen.getByRole('heading', { name: 'Assignment History' })).toBeVisible()
     expect(screen.getByText('Demo data')).toBeVisible()
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Assignment ID', 'Division', 'Field worker', 'Completed at',
+      'Assignment ID', 'Division', 'Field worker', 'Activity', 'Recorded at',
     ])
     expect(within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
-      ids.recent, ids.older, ids.summary, ids.missing,
+      'ASG-0013', 'ASG-0014', 'ASG-0012', 'ASG-0015',
     ])
     expect(within(table).getByText('15 Dec 2026 · 09:00')).toBeVisible()
+    expect(within(table).getAllByText('Assignment completed')).toHaveLength(4)
     expect(within(table).getAllByText('Not recorded')).toHaveLength(2)
-    expect(screen.getByRole('region', { name: 'Completed assignments scroll area' })).toHaveAttribute('tabindex', '0')
+    expect(screen.getByRole('region', { name: 'Assignment history scroll area' })).toHaveAttribute('tabindex', '0')
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('shows the empty state when no completed records are visible in the fixture scope', () => {
+  it('shows the empty state when no assignment history records are visible in the fixture scope', () => {
     render(<AssignmentHistory fixture={{ ...fixture, scope: [] }} />)
 
-    expect(screen.getByText('No completed assignments')).toBeVisible()
+    expect(screen.getByText('No assignment history')).toBeVisible()
     expect(screen.queryByText(ids.recent)).not.toBeInTheDocument()
   })
 })

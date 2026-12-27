@@ -16,6 +16,9 @@ const previewPaths = [
   '/dev/reviews/quarantine',
   '/dev/reviews/quarantine/QUA-002',
   '/dev/reviews/division-quarantine',
+  '/dev/reviews/division-quarantine/new',
+  '/dev/reviews/division-quarantine/DQ-001',
+  '/dev/reviews/division-quarantine/DQ-001/assignments/new',
   '/dev/reviews/history',
   '/dev/reviews/history?section=assignments',
   '/dev/reviews/assignments',
@@ -32,6 +35,12 @@ const previewPaths = [
   '/assignments/draft/sample/edit',
   '/dev/reviews',
   '/dev/reviews/observations/OBS-005',
+  '/dev/reviews/observations/OBS-014/verify',
+  '/dev/reviews/observations/OBS-014/flag',
+  '/dev/reviews/observations/OBS-004/correction',
+  '/dev/reviews/observations/OBS-015/refer',
+  '/dev/reviews/corrections/COR-005/approve',
+  '/dev/reviews/corrections/COR-041/reject',
   '/dev/reviews/observations/OBS-005/compare',
   '/dev/reviews/observations/OBS-005/evidence?revision=OBSR-005-2',
 ]
@@ -82,7 +91,7 @@ const previewMarkers = [
 ]
 
 for (const relativePath of await readdir(outDir, { recursive: true })) {
-  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace/)
+  assert.doesNotMatch(relativePath, /ReviewPreviewLayout|Observation(Review|Compare|Evidence|Decision)Page|Review(Dashboard|Queue)Page|Correction(Queue|Detail|Compare|Decision)Page|ReferralsPage|ExpertDiagnosisPage|Quarantine(Queue|Record)Page|DivisionOperationalQuarantinePage|DivisionQuarantineWorkflowPages|DecisionHistoryPage|CorrectionReadBoundary|correctionRevisions|dashboardWorkspace|observationDetailsFixture|fixtureReviewAdapter|Assignment(PreviewPages|DraftForm|Draft(Edit)?PreviewPage|List|Details|Activity|History)|assignment(List|Read)Fixture|assignmentDraft(PreviewOptions|EditModel)|assignmentPreviewWorkspace|useLiveAssignmentFixture/)
   if (!/\.(js|css|html|map)$/.test(relativePath)) continue
   const content = await readFile(join(outDir, relativePath), 'utf8')
   for (const marker of previewMarkers) {
