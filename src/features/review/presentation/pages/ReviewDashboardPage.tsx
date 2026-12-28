@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { BarList, Button, ButtonLink, Card, DataTable, EmptyState, KpiCard, PageHeader, usePageBreadcrumbs } from '@/shared/components'
 import { Icon } from '@/shared/design-system'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
-import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending, scopedReferrals } from '../../domain/rules'
-import { correctionQueuePath, quarantinePath, referralsPath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending, scopedCorrections, scopedDivisionOperations, scopedReferrals, scopedWorkspaceObservations } from '../../domain/rules'
+import { correctionQueuePath, observationLinkPath, quarantinePath, referralsPath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { formatDate, formatLongDate, formatShortDate, reviewPaths } from '../components/format'
 import { IdLink } from '../components/parts'
@@ -32,24 +32,25 @@ function DashboardKpi({ to, children }: { to?: string; children: ReactNode }) {
 /** REV-01 Supervisor Dashboard. */
 export function ReviewDashboardPage({
   queuePath = reviewPaths.queue,
-  preview = false,
+  preview: requestedPreview = false,
   assignmentPath,
 }: { queuePath?: string; preview?: boolean; assignmentPath?: string } = {}) {
+  const preview = import.meta.env.DEV && requestedPreview
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Dashboard' }])
   const query = useReviewWorkspace()
   const now = useReviewClock()
   const navigate = useNavigate()
-  const observationPath = preview ? reviewPreviewPaths.observation : reviewPaths.observation
+  const observationPath = preview ? observationLinkPath : reviewPaths.observation
   const assignmentTo = preview ? assignmentPath : reviewPaths.assignments
 
   return (
     <QueryBoundary query={query} label="supervisor dashboard">
       {(workspace) => {
-        const observations = workspace.observations
+        const observations = scopedWorkspaceObservations(workspace)
         const status = countBy(observations, (item) => item.reviewStatus, REVIEW_STATUSES)
         const ids = (filter: (item: ReviewObservation) => boolean) => observations.filter(filter).map((item) => item.id).join(', ')
         const submitted = observations.filter((item) => item.reviewStatus === 'submitted').sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
-        const openCorrections = workspace.corrections.filter((item) => isOpenCorrection(item.status))
+        const openCorrections = scopedCorrections(workspace).filter((item) => isOpenCorrection(item.status))
         const referrals = scopedReferrals(workspace)
         const attention = attentionItems(workspace)
         const estateLabel = workspace.estates.map((estate) => `${estate.name} (${estate.id})`).join(', ')
@@ -128,10 +129,10 @@ export function ReviewDashboardPage({
               <Card title="Pending by division" className={styles.wideBars}>
                 <BarList
                   label="Pending by division"
-                  items={workspace.divisions.map((division, index) => ({
-                    id: division.id,
+                  items={scopedDivisionOperations(workspace).divisions.map((division, index) => ({
+                    id: JSON.stringify([division.estateId, division.id]),
                     label: `${division.name} (${division.id})${division.operationalStatus === 'restricted' ? ' · Restricted' : ''}`,
-                    value: observations.filter((item) => item.division.id === division.id && isPending(item.reviewStatus)).length,
+                    value: observations.filter((item) => item.estate.id === division.estateId && item.division.id === division.id && isPending(item.reviewStatus)).length,
                     color: DIVISION_COLORS[index % DIVISION_COLORS.length],
                   }))}
                 />
@@ -151,10 +152,13 @@ export function ReviewDashboardPage({
                 caption="Oldest awaiting review"
                 rows={submitted.slice(0, 3)}
                 rowKey={(row) => row.id}
-                onRowActivate={preview ? undefined : (row) => navigate(observationPath(row.id))}
+                onRowActivate={preview ? undefined : (row) => navigate(reviewPaths.observation(row.id))}
                 empty={<EmptyState title="No observations awaiting review" icon="check" />}
                 columns={[
-                  { id: 'observation', header: 'Observation', cell: (row) => <IdLink to={observationPath(row.id)}>{row.id}</IdLink> },
+                  { id: 'observation', header: 'Observation', cell: (row) => {
+                    const path = observationPath(row.id)
+                    return path ? <IdLink to={path}>{row.id}</IdLink> : row.id
+                  } },
                   { id: 'division', header: 'Division', cell: (row) => row.division.name },
                   { id: 'disease', header: 'Suspected disease', cell: (row) => row.suspectedDisease.name },
                   { id: 'captured', header: 'Captured', cell: (row) => formatDate(row.capturedAt) },
@@ -164,11 +168,12 @@ export function ReviewDashboardPage({
                     id: 'action',
                     header: 'Action',
                     align: 'end',
-                    cell: (row) => (
-                      <Link className={styles.idLink} to={observationPath(row.id)} tabIndex={preview ? -1 : undefined} aria-label={`${preview ? 'View details for' : 'Review'} ${row.id}`}>
+                    cell: (row) => {
+                      const path = observationPath(row.id)
+                      return path ? <Link className={styles.idLink} to={path} tabIndex={preview ? -1 : undefined} aria-label={`${preview ? 'View details for' : 'Review'} ${row.id}`}>
                         {preview ? 'View details' : 'Review'} →
-                      </Link>
-                    ),
+                      </Link> : 'Unavailable'
+                    },
                   },
                 ]}
               />

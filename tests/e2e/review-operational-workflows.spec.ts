@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const reviewBase = '/dev/reviews'
 const screenshotDir = process.env.REVIEW_SCREENSHOT_DIR
 

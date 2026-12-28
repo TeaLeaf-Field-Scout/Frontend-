@@ -1,6 +1,8 @@
 export interface SignInCredentials {
   userId: string
   password: string
+  enrollmentAuthorization?: string
+  recoveryCode?: string
 }
 
 // Existing AUTH-01 validation; the backend still needs to confirm the ID format.

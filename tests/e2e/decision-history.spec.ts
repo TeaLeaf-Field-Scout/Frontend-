@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const history = '/dev/reviews/history'
 const dashboard = '/dev/reviews/dashboard'
 
@@ -75,8 +75,12 @@ for (const width of [1440, 390]) {
     await expect(heading).toBeVisible()
     await page.getByRole('link', { name: 'Back to Dashboard' }).click()
     await expect(page).toHaveURL(appURL(dashboard))
-    if (width === 390) await page.getByRole('button', { name: 'Open navigation' }).click()
-    await page.getByRole('link', { name: 'Decision History', exact: true }).click()
+    if (width === 390) {
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Decision History', exact: true }).click()
+    } else {
+      await page.getByRole('link', { name: 'Decision History', exact: true }).click()
+    }
     await expect(heading).toBeVisible()
     expect(await storage()).toEqual(before)
     expect(requests).toEqual([])

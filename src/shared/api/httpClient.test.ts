@@ -1,3 +1,4 @@
+import { apiOrigin, identityPaths } from '../config/api'
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -113,4 +114,18 @@ describe('contractPending', () => {
       expect((error as AppError).kind).toBe('contract_pending')
     }
   })
+})
+
+it('resolves the Identity origin only on request and includes the version once', async () => {
+  const origin = vi.fn(() => apiOrigin('identity', { PROD: false, VITE_IDENTITY_API_URL: 'https://identity.example/api/v1/' }))
+  const instance = axios.create({
+    adapter: config => {
+      expect(axios.getUri(config)).toBe('https://identity.example/api/v1/health')
+      return respond(config, 200, { id: 'test' })
+    },
+  })
+  const client = createHttpClient({ baseUrl: origin, timeoutMs: 1000, getAccessToken: () => null }, instance)
+  expect(origin).not.toHaveBeenCalled()
+  await client.get(identityPaths.health, itemSchema)
+  expect(origin).toHaveBeenCalledOnce()
 })

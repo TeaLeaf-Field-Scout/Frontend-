@@ -50,7 +50,6 @@ const previewMarkers = [
   'Development Preview',
   'Compare submitted snapshots',
   'Observation Review ·',
-  'Supervisor Dashboard',
   'Correction Queue',
   'View correction requests and their recorded revision status.',
   'Recorded counts in this preview workspace',

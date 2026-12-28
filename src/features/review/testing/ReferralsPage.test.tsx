@@ -207,6 +207,10 @@ it('keeps missing, malformed, and ambiguous referral IDs unselectable while the 
   expect(within(table).getAllByRole('cell', { name: 'Not recorded' })).toHaveLength(8)
   expect(within(table).getAllByRole('cell', { name: 'REF-DUPLICATE' })).toHaveLength(2)
   expect(within(table).getAllByRole('button')).toEqual([within(table).getByRole('button', { name: 'REF-006' })])
+  for (const row of within(table).getAllByRole('row')) {
+    expect(row).not.toHaveAttribute('tabindex')
+    expect(row).not.toHaveAttribute('aria-label')
+  }
   expect(screen.queryByRole('heading', { name: 'REF-DUPLICATE progress' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('link', { name: 'View diagnosis details' }))
   expect(await screen.findByRole('heading', { name: 'Expert Diagnosis · REF-006' })).toBeVisible()
@@ -341,4 +345,28 @@ it('shows Details loading and recovers a failed workspace read through retry', a
   await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
   expect(await screen.findByRole('heading', { name: 'Expert Diagnosis · REF-006' })).toBeVisible()
   expect(getWorkspace).toHaveBeenCalledTimes(2)
+})
+
+it('preserves the sent context independently of a keyboard-selected referral through diagnosis return', async () => {
+  renderReferrals('?sent=REF-042')
+  const user = userEvent.setup()
+  const button = await screen.findByRole('button', { name: 'REF-023' })
+  button.focus()
+  await user.keyboard(' ')
+  expect(button).toHaveFocus()
+  expect(button).toHaveAttribute('aria-pressed', 'true')
+  const details = screen.getByRole('link', { name: 'View diagnosis details' })
+  expect(details).toHaveAttribute('href', referralsPath + '/REF-023/diagnosis?sent=REF-042&selected=REF-023')
+  await user.click(details)
+  await user.click(await screen.findByRole('link', { name: 'Back to Expert Referrals' }))
+  expect(await screen.findByRole('heading', { name: 'REF-023 progress' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'REF-042' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+it.each(['REF-OUTSIDE', 'REF-DUPLICATE', '..', 'REF-023&selected=REF-006'])('ignores an unavailable or ambiguous selected context %s', async (selected) => {
+  const outside = { ...workspace.referrals[0], id: 'REF-OUTSIDE', observation: { ...workspace.referrals[0].observation, estate: { id: 'outside', name: 'Outside' } } }
+  const duplicate = { ...workspace.referrals[0], id: 'REF-DUPLICATE' }
+  renderReferrals('?sent=REF-042&selected=' + selected, async () => ({ ...workspace, referrals: [...workspace.referrals, outside, duplicate, { ...duplicate }] }))
+  expect(await screen.findByRole('heading', { name: 'REF-042 progress' })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'View diagnosis details' })).toHaveAttribute('href', referralsPath + '/REF-042/diagnosis?sent=REF-042')
 })

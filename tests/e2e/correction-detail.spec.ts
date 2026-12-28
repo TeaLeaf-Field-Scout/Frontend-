@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const queue = '/dev/reviews/corrections'
 
 test('opens the selected correction by keyboard and returns to the filtered queue', async ({ page }) => {

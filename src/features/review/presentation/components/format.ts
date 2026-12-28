@@ -11,6 +11,10 @@ export function formatQuarantineDate(value: string) {
 
 export const notRecorded = 'Not recorded'
 
+export function recordedLocationLabel({ id, name }: { id: string; name: unknown }) {
+  return typeof name === 'string' && name.trim() ? `${name} (${id})` : id
+}
+
 const recordedDatePattern = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2}))?$/
 
 export function validatedRecordedDate(value: unknown) {

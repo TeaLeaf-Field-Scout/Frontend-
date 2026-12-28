@@ -38,6 +38,26 @@ test('rejects malformed IDs, unknown accounts and incorrect passwords', async ({
   await expect(page).toHaveURL(/\/login$/)
 })
 
+test('remembers only the company User ID after fixture sign-in and clears it on opt-out', async ({ page }) => {
+  const account = DEVELOPMENT_ACCOUNTS.find(({ role }) => role === 'SUPERVISOR')
+  if (!account) throw new Error('Supervisor fixture account is required')
+  await page.goto(appURL('/login'))
+  const remember = page.getByRole('checkbox', { name: 'Remember User ID' })
+  await remember.check()
+  await submit(page, account.id.toLowerCase(), DEVELOPMENT_PASSWORD)
+  await expect(page).toHaveURL(/\/home$/)
+  expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([['tealeaf.rememberedUserId', account.id]])
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0)
+  await page.getByRole('button', { name: 'Sign Out' }).click()
+  await expect(page.getByRole('textbox', { name: 'Company User ID' })).toHaveValue(account.id)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+  await expect(remember).toBeChecked()
+  await remember.uncheck()
+  await submit(page, account.id, DEVELOPMENT_PASSWORD)
+  await expect(page).toHaveURL(/\/home$/)
+  expect(await page.evaluate(() => localStorage.length)).toBe(0)
+})
+
 test('uses Home for an external redirect and discards the session on reload', async ({ page }) => {
   await page.goto(appURL('/login?next=https%3A%2F%2Fexample.test'))
   await submit(page, DEVELOPMENT_ACCOUNTS[0].id, DEVELOPMENT_PASSWORD)
@@ -47,7 +67,7 @@ test('uses Home for an external redirect and discards the session on reload', as
 })
 
 test('uses Home for a destination that has not been implemented', async ({ page }) => {
-  await page.goto(appURL('/login?next=%2Fadmin'))
+  await page.goto(appURL('/login?next=%2Fadmin%2Funknown'))
   await submit(page, DEVELOPMENT_ACCOUNTS[0].id, DEVELOPMENT_PASSWORD)
   await expect(page).toHaveURL(appURL('/home'))
 })

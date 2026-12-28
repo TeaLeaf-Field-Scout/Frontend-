@@ -1,5 +1,5 @@
-import { Badge, Button, ButtonLink, Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
-import { dashboardPath, divisionQuarantineLinkPath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
+import { Badge, Banner, Button, ButtonLink, Card, DataTable, EmptyState, PageHeader } from '@/shared/components'
+import { dashboardPath, divisionQuarantineLinkPath, quarantinePath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { OPERATIONAL_STATUS_LABEL, type DivisionOperationalStatus, type DivisionQuarantine } from '../../domain/models'
 import { scopedDivisionOperations } from '../../domain/rules'
 import { QueryBoundary } from '../components/badges'
@@ -34,8 +34,10 @@ export function DivisionOperationalQuarantinePage() {
         actions={<>
           <Button variant="secondary" icon="refresh" onClick={() => void query.refetch({ cancelRefetch: false })}
             disabled={query.isFetching} loading={query.isFetching} loadingLabel="Refreshing…">Refresh</Button>
+          <ButtonLink variant="secondary" to={quarantinePath}>Ingestion quarantine</ButtonLink>
           <ButtonLink icon="plus" to={reviewPreviewPaths.divisionQuarantineNew()}>Quarantine a Division</ButtonLink>
         </>} />
+      <Banner tone="info" title="Preview boundary">Operational assignment submission and release actions are unavailable in this preview.</Banner>
       <QueryBoundary query={query} label="division operational quarantine">
         {(workspace) => {
           const { divisions, records } = scopedDivisionOperations(workspace)

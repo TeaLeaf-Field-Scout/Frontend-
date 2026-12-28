@@ -9,8 +9,8 @@ export const HTTP_HEADERS = {
 } as const
 
 export interface HttpClientConfig {
-  /** e.g. `http://localhost:3000/api/v1` */
-  baseUrl: string
+  /** Resolve deferred service configuration before the first network operation. */
+  baseUrl: string | (() => string)
   timeoutMs: number
   /** Returns the current access token, or null when signed out. */
   getAccessToken: () => string | null
@@ -93,7 +93,7 @@ export function createHttpClient(config: HttpClientConfig, instance?: AxiosInsta
   const axiosInstance =
     instance ??
     axios.create({
-      baseURL: config.baseUrl,
+      baseURL: typeof config.baseUrl === 'string' ? config.baseUrl : undefined,
       timeout: config.timeoutMs,
       headers: { Accept: 'application/json' },
     })
@@ -112,8 +112,10 @@ export function createHttpClient(config: HttpClientConfig, instance?: AxiosInsta
     body: unknown,
     options: RequestOptions = {},
   ): Promise<T> {
+    const baseURL = typeof config.baseUrl === 'function' ? config.baseUrl() : undefined
     try {
       const response = await axiosInstance.request({
+        ...(baseURL && { baseURL }),
         method,
         url: path,
         data: body,

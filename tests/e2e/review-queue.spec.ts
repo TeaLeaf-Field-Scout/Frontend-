@@ -1,9 +1,112 @@
 import { expect, test, type Page } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const queuePath = '/dev/reviews'
 const dashboardPath = '/dev/reviews/dashboard'
+
+for (const width of [320, 1280]) {
+  test(`FM-B01 scoped reads and active Queue panel at ${width}px`, async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    const observationId = 'OBS synthetic/long identifier for responsive review'
+    const correctionId = 'COR synthetic/long identifier for responsive review'
+    await page.route('**/src/features/review/testing/dashboardWorkspace.ts*', async (route) => {
+      const response = await route.fetch()
+      // Inject only test-local fixtures in the served module; canonical source is untouched.
+      const fixture = `
+        const observation = { ...dashboardWorkspace.observations[0], id: ${JSON.stringify(observationId)},
+          reviewStatus: 'submitted', capturedAt: '2026-10-01T08:00:00+05:30', archivedAt: null };
+        const correction = { ...dashboardWorkspace.corrections[0], id: ${JSON.stringify(correctionId)}, observation };
+        dashboardWorkspace.observations = [...dashboardWorkspace.observations, observation,
+          { ...observation, id: 'FM-B01-outside', estate: { id: 'outside', name: 'Outside' } }];
+        dashboardWorkspace.corrections = [...dashboardWorkspace.corrections, correction,
+          { ...correction, id: 'FM-B01-outside-correction', observation: { ...observation, estate: { id: 'outside', name: 'Outside' } } }];`
+      await route.fulfill({ response, body: `${await response.text()}\n${fixture}` })
+    })
+    const noPageOverflow = async () => {
+      await page.evaluate(() => document.fonts.ready)
+      expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth))).toBeLessThanOrEqual(width)
+    }
+    await page.goto(appURL(dashboardPath))
+    await expect(page.getByRole('heading', { name: 'Supervisor Dashboard' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Awaiting review' }).getByText('4', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Open corrections' }).getByText('3', { exact: true })).toBeVisible()
+    await expect(page.getByText('FM-B01-outside', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: observationId, exact: true })).toHaveAttribute('href', `/dev/reviews/observations/${encodeURIComponent(observationId)}`)
+    await noPageOverflow()
+    if (width === 1280) {
+      const awaiting = await page.getByRole('region', { name: 'Awaiting review', exact: true }).boundingBox()
+      const corrections = await page.getByRole('region', { name: 'Open corrections', exact: true }).boundingBox()
+      expect(awaiting?.height).toBe(corrections?.height)
+    }
+    await page.screenshot({ path: testInfo.outputPath('dashboard.png'), fullPage: true })
+
+    await page.getByRole('main').getByRole('link', { name: /^Awaiting review\b/ }).click()
+    let selected = page.getByRole('tab', { name: /^Submitted\s*4$/, selected: true })
+    const assertPanel = async (tab: typeof selected, name: RegExp) => {
+      const panel = page.getByRole('tabpanel', { name })
+      await expect(panel).toHaveAttribute('id', (await tab.getAttribute('aria-controls'))!)
+      await expect(panel).toHaveAttribute('aria-labelledby', (await tab.getAttribute('id'))!)
+      await expect(panel.getByRole('table', { name: 'Observations awaiting or completed review' })).toBeVisible()
+    }
+    await assertPanel(selected, /^Submitted/)
+    await selected.focus()
+    await page.keyboard.press('ArrowRight')
+    selected = page.getByRole('tab', { name: /^In Review\s*2$/, selected: true })
+    await expect(selected).toBeFocused()
+    await expect(selected).toHaveCSS('box-shadow', /rgba?\(/)
+    await assertPanel(selected, /^In Review/)
+    await expect(page).toHaveURL(appURL(`${queuePath}?status=in_review`))
+    await page.keyboard.press('End')
+    selected = page.getByRole('tab', { name: /^Correction Requested/, selected: true })
+    await expect(selected).toBeFocused()
+    await assertPanel(selected, /^Correction Requested/)
+    await page.keyboard.press('Home')
+    selected = page.getByRole('tab', { name: /^All\s*16$/, selected: true })
+    await assertPanel(selected, /^All/)
+    await page.keyboard.press('ArrowRight')
+    selected = page.getByRole('tab', { name: /^Submitted\s*4$/, selected: true })
+    await assertPanel(selected, /^Submitted/)
+    await page.reload()
+    await assertPanel(selected, /^Submitted/)
+    const scroll = page.getByRole('region', { name: 'Observations awaiting or completed review scroll area' })
+    const longLink = scroll.getByRole('link', { name: observationId, exact: true })
+    await longLink.scrollIntoViewIfNeeded()
+    await expect(longLink).toBeInViewport()
+    await page.getByRole('searchbox', { name: 'Search observations' }).fill('not recorded in this workspace')
+    const emptyHeading = page.getByRole('heading', { name: 'No observations match these filters' })
+    await expect(emptyHeading).toBeVisible()
+    const emptyBounds = await emptyHeading.boundingBox()
+    const scrollBounds = await scroll.boundingBox()
+    expect(emptyBounds && scrollBounds && emptyBounds.x >= scrollBounds.x && emptyBounds.x + emptyBounds.width <= scrollBounds.x + scrollBounds.width).toBe(true)
+    const searchBounds = await page.getByRole('searchbox', { name: 'Search observations' }).boundingBox()
+    const panelBounds = await page.getByRole('tabpanel', { name: /^Submitted/ }).boundingBox()
+    expect(searchBounds && panelBounds && searchBounds.x + searchBounds.width <= panelBounds.x + panelBounds.width).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('queue-empty.png'), fullPage: true })
+    await page.getByRole('button', { name: 'Reset filters' }).click()
+    await assertPanel(selected, /^Submitted/)
+    await noPageOverflow()
+    await page.screenshot({ path: testInfo.outputPath('queue.png'), fullPage: true })
+
+    await page.goto(appURL('/dev/reviews/corrections'))
+    const correctionTable = page.getByRole('table', { name: 'Correction requests' })
+    const link = correctionTable.getByRole('link', { name: correctionId, exact: true })
+    await expect(link).toHaveAttribute('href', `/dev/reviews/corrections/${encodeURIComponent(correctionId)}`)
+    await expect(page.getByRole('tab', { name: /^Open\s*3$/, selected: true })).toBeVisible()
+    await noPageOverflow()
+    await page.screenshot({ path: testInfo.outputPath('corrections.png'), fullPage: true })
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: `Correction ${correctionId}` })).toBeVisible()
+    await noPageOverflow()
+    await page.screenshot({ path: testInfo.outputPath('correction-detail.png'), fullPage: true })
+    await page.goBack()
+    await expect(link).toBeVisible()
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: `Correction ${correctionId}` })).toBeVisible()
+    await testInfo.attach('viewport', { body: JSON.stringify({ width, height: 900, chromium: browser.version() }), contentType: 'application/json' })
+  })
+}
 
 test('opens Observation Review directly with the preview banner and sidebar links', async ({ page }) => {
   await page.goto(appURL(queuePath))

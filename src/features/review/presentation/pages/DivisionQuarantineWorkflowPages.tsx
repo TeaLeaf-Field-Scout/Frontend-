@@ -21,6 +21,8 @@ import {
 } from '@/shared/components'
 import { useSafeToast } from '../components/useSafeToast'
 import { assignmentDetailPath } from '../../assignment/dev/assignmentPreviewPaths'
+import { assignmentWorkspace } from '../../assignment/dev/assignmentPreviewWorkspace'
+import { relatedQuarantineAssignments } from '../../dev/quarantineReadModel'
 import { assignmentDisplayId, assignmentStatuses, type AssignmentStatus } from '../../assignment/presentation/assignmentListModel'
 import {
   divisionQuarantineLinkPath,
@@ -339,7 +341,7 @@ export function DivisionQuarantineDetailPage() {
           )
         }
         const currentDivision = divisions.find((d) => d.id === item.division.id && d.estateId === item.estate.id)
-        return <QuarantineDetailView key={item.id} item={item} currentOperationalStatus={currentDivision?.operationalStatus ?? item.operationalStatus} />
+        return <QuarantineDetailView key={item.id} item={item} workspace={workspace} currentOperationalStatus={currentDivision?.operationalStatus ?? item.operationalStatus} />
       }}
     </QueryBoundary>
   )
@@ -347,9 +349,11 @@ export function DivisionQuarantineDetailPage() {
 
 function QuarantineDetailView({
   item,
+  workspace,
   currentOperationalStatus,
 }: {
   item: DivisionQuarantine
+  workspace: ReviewWorkspace
   currentOperationalStatus: DivisionOperationalStatus
 }) {
   const d = item.diagnosis
@@ -472,10 +476,10 @@ function QuarantineDetailView({
           />
         </Card>
       )}
-      <Card title={`Related Quarantine Assignments (${item.assignments.filter((a) => a.status !== 'cancelled').length})`}>
+      <Card title={`Related Quarantine Assignments (${relatedQuarantineAssignments(workspace, item, assignmentWorkspace).filter(({ summary }) => summary.status !== 'cancelled').length})`}>
         <DataTable<DivisionQuarantine['assignments'][number]>
           caption="Quarantine assignments"
-          rows={item.assignments.filter((a) => a.status !== 'cancelled')}
+          rows={relatedQuarantineAssignments(workspace, item, assignmentWorkspace).map(({ summary }) => summary).filter((a) => a.status !== 'cancelled')}
           rowKey={(row) => row.id}
           empty={<EmptyState title="No Quarantine Assignments yet" message="Use Create Quarantine Assignment above; nothing is assigned automatically." icon="clip" />}
           columns={[

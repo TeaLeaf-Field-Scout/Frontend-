@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { registerTestServer } from './fixtures.js'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const queue = '/dev/reviews'
 const details = `${queue}/observations/OBS-005`
 const compare = `${details}/compare`
