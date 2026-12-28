@@ -4,7 +4,6 @@ import { renderHook, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/shared/api'
-import type { ReviewPort } from '../application/ports'
 import { ReviewPreviewLayout } from '../dev/ReviewPreviewLayout'
 import { useObservationReview } from '../presentation/services/queries'
 import { useReviewServices } from '../presentation/services/reviewServices'
@@ -45,36 +44,6 @@ async function withoutNetworkOrPersistence(run: () => Promise<void>) {
 }
 
 const workspaceBefore = structuredClone(dashboardWorkspace)
-const decisionMeta = { expectedVersion: 1, idempotencyKey: 'preview-provider-rejection-test' }
-const unsupportedOperations = {
-  claim: (port) => port.claim('OBS-013'),
-  verify: (port) => port.verify('OBS-014', { note: 'Checked the submitted evidence.' }, decisionMeta),
-  flag: (port) => port.flag('OBS-014', {
-    reason: 'Unclear symptoms', category: 'Evidence quality', explanation: 'Symptoms need confirmation.', notifyFieldWorker: false,
-  }, decisionMeta),
-  requestCorrection: (port) => port.requestCorrection('OBS-014', {
-    items: ['Retake a clearer image'], message: 'Please submit a clearer illustration.',
-  }, decisionMeta),
-  refer: (port) => port.refer('OBS-015', { expertId: 'USR-005', note: 'Please confirm the suspected disease.' }, decisionMeta),
-  approveCorrection: (port) => port.approveCorrection('COR-005', {
-    comparedRevisions: true, originalUnchanged: true, note: 'Both snapshots checked.',
-  }, decisionMeta),
-  rejectCorrection: (port) => port.rejectCorrection('COR-005', {
-    reason: 'Evidence remains unclear', message: 'Please provide more symptom detail.', notifyFieldWorker: false,
-  }, decisionMeta),
-  simulateRevisionApplied: (port) => port.simulateRevisionApplied('COR-005', 1),
-  simulateResubmission: (port) => port.simulateResubmission('COR-041', { note: 'Updated field note.', retakePhoto: false }, 1),
-  recordExpertDiagnosis: (port) => port.recordExpertDiagnosis('OBS-023', {
-    diseaseId: 'DIS-002', symptomsConfirmed: 'Raised patches', severity: 'Low',
-    clinicalFindings: 'Findings recorded from the submitted evidence.', reasoning: 'Consistent with the recorded symptoms.',
-    recommendedAction: 'Monitor symptoms.', followUpDescription: '', monitoringWindow: '', inspectionFocus: '', closeCase: false,
-  }, decisionMeta),
-  closeExpertCase: (port) => port.closeExpertCase('OBS-006', decisionMeta),
-  quarantineDivision: (port) => port.quarantineDivision('OBS-006', { reason: 'Restrict operations pending inspection.' }, decisionMeta),
-  releaseDivisionQuarantine: (port) => port.releaseDivisionQuarantine('DQU-001', { reason: 'Inspection completed.' }, decisionMeta),
-  endProcess: (port) => port.endProcess('OBS-006', { reason: 'Case review completed.' }, decisionMeta),
-  exportList: (port) => port.exportList('queue'),
-} satisfies Record<Exclude<keyof ReviewPort, 'getWorkspace' | 'getObservationReview'>, (port: ReviewPort) => Promise<unknown>>
 
 describe('ReviewPreviewLayout provider integration', () => {
   it('exposes the existing workspace and all 15 scoped detail records through the real child route', async () => {
@@ -150,14 +119,22 @@ describe('ReviewPreviewLayout provider integration', () => {
     })
   })
 
-  it.each(Object.entries(unsupportedOperations))('rejects %s without mutating or using I/O', async (_operation, invoke) => {
+  it('executes stateful Review and Quarantine fixture commands in memory without mutating static seeds or using I/O', async () => {
     await withoutNetworkOrPersistence(async () => {
       const port = readProvider()
-      const before = await Promise.all(workspaceBefore.observations.map(({ id }) => port.getObservationReview(id)))
-      await expect(invoke(port)).rejects.toThrow('This operation is unavailable in the Review development preview')
-      expect(await port.getWorkspace()).toEqual(workspaceBefore)
-      expect(await Promise.all(workspaceBefore.observations.map(({ id }) => port.getObservationReview(id)))).toEqual(before)
+      const claimed = await port.claim('OBS-013')
+      expect(claimed.observation.reviewStatus).toBe('in_review')
+      await port.verify('OBS-013', { note: 'Verified in provider test' }, { expectedVersion: claimed.version, idempotencyKey: 'provider-verify-1' })
+      const verified = await port.getObservationReview('OBS-013')
+      expect(verified.observation.reviewStatus).toBe('verified')
+
+      const quarantined = await port.quarantineDivision('OBS-006', { reason: 'Confirmed Grey blight' }, { expectedVersion: 0, idempotencyKey: 'provider-dq-1' })
+      expect(quarantined.divisionQuarantine).toMatchObject({ id: 'DQ-001', status: 'Active', operationalStatus: 'restricted' })
+
+      // Static seed module remains pristine and a fresh provider starts clean.
       expect(dashboardWorkspace).toEqual(workspaceBefore)
+      const freshPort = readProvider()
+      expect(await freshPort.getWorkspace()).toEqual(workspaceBefore)
     })
   })
 })

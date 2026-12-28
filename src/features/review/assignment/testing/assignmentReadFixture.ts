@@ -53,7 +53,14 @@ export const assignmentReadFixture: AssignmentReadFixture = {
     },
     {
       ...ridge, id: detailFixtureIds.sibling, title: 'Clear the ridge drainage channels', kind: 'full',
-      type: 'task', status: 'assigned', groupId, worker: { id: 'demo-worker-ash', name: 'Demo Worker Ash' },
+      type: 'task', status: 'assigned', priority: 'Medium', dueDate: '2026-12-19', groupId,
+      instructions: 'Clear the secondary ridge drainage channels and inspect outlets.',
+      taskCategoryId: 'TPL-DRAIN',
+      taskRequirements: {
+        inputs: [{ label: 'Length cleared (m)', required: true }],
+      },
+      worker: { id: 'demo-worker-ash', name: 'Demo Worker Ash' },
+      activity: ['Assigned to Demo Worker Ash before fieldwork started.'],
     },
     {
       ...valley, id: detailFixtureIds.inspection, title: 'Inspect valley leaves', kind: 'full',

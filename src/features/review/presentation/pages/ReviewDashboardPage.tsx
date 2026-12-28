@@ -4,7 +4,7 @@ import { BarList, Button, ButtonLink, Card, DataTable, EmptyState, KpiCard, Page
 import { Icon } from '@/shared/design-system'
 import { REVIEW_STATUSES, REVIEW_STATUS_LABEL, type ReviewObservation, type ReviewStatus } from '../../domain/models'
 import { ageInDays, attentionItems, countBy, isOpenCorrection, isPending, scopedCorrections, scopedDivisionOperations, scopedReferrals, scopedWorkspaceObservations } from '../../domain/rules'
-import { correctionQueuePath, observationLinkPath, quarantinePath, referralsPath } from '../../dev/reviewPreviewPaths'
+import { correctionQueuePath, observationLinkPath, quarantinePath, referralsPath, reviewPreviewPaths } from '../../dev/reviewPreviewPaths'
 import { QueryBoundary, ReviewStatusBadge } from '../components/badges'
 import { formatDate, formatLongDate, formatShortDate, reviewPaths } from '../components/format'
 import { IdLink } from '../components/parts'
@@ -105,6 +105,8 @@ export function ReviewDashboardPage({
                       let to: string | undefined = item.to
                       if (preview) {
                         if (item.to.startsWith('/review/observations/')) to = observationPath(item.id)
+                        else if (item.to.startsWith('/review/corrections/')) to = reviewPreviewPaths.correction(item.id)
+                        else if (item.to.startsWith('/review/quarantine/divisions/')) to = reviewPreviewPaths.divisionQuarantine(item.id)
                         else if (item.to === `${reviewPaths.quarantine}/${item.id}`) to = quarantinePath
                         else to = undefined
                       }

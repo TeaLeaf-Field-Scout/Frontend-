@@ -9,14 +9,16 @@ import { assignmentDraftEditOptions } from '../dev/assignmentDraftPreviewOptions
 import {
   assignmentDetailPath, assignmentDraftEditPath, assignmentDraftPath, readAssignmentDraftEditIdentity,
 } from '../dev/assignmentPreviewPaths'
-import { assignmentDraftEditFields } from '../presentation/assignmentDraftEditModel'
+import { assignmentDraftEditFields, assignmentEditFields } from '../presentation/assignmentDraftEditModel'
 import type { AssignmentReadFixture, AssignmentReadRecord } from '../presentation/assignmentReadModel'
 import { assignmentReadFixture as fixture, detailFixtureIds as ids } from './assignmentReadFixture'
 
 const task = fixture.assignments.find((record) => record.id === ids.taskDraft)!
 const inspection = fixture.assignments.find((record) => record.id === ids.inspectionDraft)!
+const assignedTask = fixture.assignments.find((record) => record.id === ids.sibling)!
 const taskPath = assignmentDraftEditPath(task.id)!
 const inspectionPath = assignmentDraftEditPath(inspection.id)!
+const assignedTaskPath = assignmentDraftEditPath(assignedTask.id)!
 const options = assignmentDraftEditOptions(fixture.scope)
 
 function mount(path = taskPath, data = fixture) {
@@ -33,12 +35,18 @@ function mount(path = taskPath, data = fixture) {
   )
 }
 
-describe('recorded draft edit fields and paths', () => {
-  it('copies recorded fields for both subtypes without substituting template defaults', () => {
+describe('recorded draft and pre-work assigned edit fields and paths', () => {
+  it('copies recorded fields for Draft and unstarted Assigned records without substituting template defaults', () => {
     expect(assignmentDraftEditFields(task, options)).toEqual({
       type: 'task', title: task.title, instructions: task.instructions, dueDate: task.dueDate, priority: 'High',
       estateId: task.estateId, divisionId: task.divisionId, workerId: task.worker?.id, category: 'TPL-DRAIN',
       inputs: [{ label: 'Sections cleared', key: 0 }, { label: 'Blockage notes', key: 1 }],
+    })
+    expect(assignmentEditFields(assignedTask, options)).toEqual({
+      type: 'task', title: assignedTask.title, instructions: assignedTask.instructions, dueDate: assignedTask.dueDate,
+      priority: 'Medium', estateId: assignedTask.estateId, divisionId: assignedTask.divisionId,
+      workerId: assignedTask.worker?.id, category: 'TPL-DRAIN',
+      inputs: [{ label: 'Length cleared (m)', key: 0 }],
     })
     expect(assignmentDraftEditFields(inspection, options)).toMatchObject({
       type: 'inspection', title: inspection.title, instructions: inspection.instructions, dueDate: inspection.dueDate,
@@ -63,14 +71,19 @@ describe('recorded draft edit fields and paths', () => {
     [{ taskRequirements: { inputs: [{ label: ' ' }] } }],
     [{ taskRequirements: { inputs: [{ label: 'length' }, { label: 'LENGTH' }] } }],
   ] satisfies [Partial<AssignmentReadRecord>][])('rejects incomplete or invalid recorded values: %o', (patch) => {
-    expect(assignmentDraftEditFields({ ...task, ...patch }, options)).toBeNull()
+    expect(assignmentEditFields({ ...task, ...patch }, options)).toBeNull()
   })
 
-  it.each(['assigned', 'in_progress', 'submitted', 'completed', 'cancelled', 'reassigned'] as const)(
-    'rejects the non-Draft status %s even if the remaining fields are complete', (status) => {
-      expect(assignmentDraftEditFields({ ...task, status }, options)).toBeNull()
+  it.each(['in_progress', 'submitted', 'completed', 'cancelled', 'reassigned'] as const)(
+    'rejects post-start or terminal status %s even if the remaining fields are complete', (status) => {
+      expect(assignmentEditFields({ ...task, status }, options)).toBeNull()
     },
   )
+
+  it('rejects Assigned records once work has been accepted or observations submitted', () => {
+    expect(assignmentEditFields({ ...assignedTask, acceptedAt: '2026-12-13T04:15:00Z' }, options)).toBeNull()
+    expect(assignmentEditFields({ ...assignedTask, observationIds: ['OBS-014'] }, options)).toBeNull()
+  })
 
   it('checks worker membership and the workspace intersection without changing create scope', () => {
     const restricted = assignmentDraftEditOptions([{
@@ -90,22 +103,31 @@ describe('recorded draft edit fields and paths', () => {
   })
 })
 
-describe('draft edit preview', () => {
-  it('offers the entry only on eligible Details and retains the accepted History origin', async () => {
+describe('assignment edit preview', () => {
+  it('offers Edit Assignment on eligible Draft and unstarted Assigned Details and retains the accepted History origin', async () => {
     const user = userEvent.setup()
     mount(assignmentDetailPath(task.id) + '?from=history')
-    await user.click(screen.getByRole('link', { name: 'Preview draft edits' }))
-    expect(screen.getByRole('heading', { name: 'Assignment Draft Edit Preview' })).toBeVisible()
+    await user.click(screen.getByRole('link', { name: 'Edit Assignment' }))
+    expect(screen.getByRole('heading', { name: 'Edit Assignment' })).toBeVisible()
     expect(screen.getByRole('link', { name: 'Back to Assignment Details' })).toHaveAttribute('href', assignmentDetailPath(task.id) + '?from=history')
     await user.click(screen.getByRole('link', { name: 'Back to Assignment Details' }))
-    expect(screen.getByRole('link', { name: 'Back to Assignment History' })).toHaveAttribute('href', '/dev/reviews/history?section=assignments')
+    expect(screen.getByRole('link', { name: 'Back to Decision History' })).toHaveAttribute('href', '/dev/reviews/history')
+  })
+
+  it('opens an unstarted Assigned record in Edit Assignment with required worker selection', () => {
+    mount(assignedTaskPath)
+    expect(screen.getByRole('heading', { name: 'Edit Assignment' })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue(assignedTask.title)
+    expect(screen.getByRole('combobox', { name: 'Field worker' })).toHaveValue(assignedTask.worker?.id)
   })
 
   it.each([
     ['unknown', '/dev/reviews/assignments/draft/missing/edit', fixture],
     ['malformed escape', '/dev/reviews/assignments/draft/%ZZ/edit', fixture],
     ['encoded alias', '/dev/reviews/assignments/draft/%41SG-A06-DEMO%2Ftask%3Avalley/edit', fixture],
-    ['non-Draft', assignmentDraftEditPath(ids.task)!, fixture],
+    ['Done (submitted)', assignmentDraftEditPath(ids.task)!, fixture],
+    ['In progress', assignmentDraftEditPath(ids.inspection)!, fixture],
+    ['Completed', assignmentDraftEditPath(ids.recent)!, fixture],
     ['ambiguous ID', taskPath, { ...fixture, assignments: [...fixture.assignments, task] }],
     ['crossed pair', taskPath, { ...fixture, assignments: [{ ...task, estateId: inspection.estateId }] }],
   ] satisfies [string, string, AssignmentReadFixture][])('masks the %s record on direct entry', (_label, path, data) => {
@@ -119,12 +141,11 @@ describe('draft edit preview', () => {
   it('keeps a resolved incomplete Draft readable while withholding the edit form and entry', async () => {
     const user = userEvent.setup()
     mount(taskPath, { ...fixture, assignments: [{ ...task, taskCategoryId: undefined }] })
-    expect(screen.getByText('Draft data incomplete')).toBeVisible()
+    expect(screen.getByText('Assignment data incomplete')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Validate draft preview' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Back to Assignment Details' }))
     expect(screen.getByRole('heading', { name: new RegExp(task.title) })).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Preview draft edits' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Draft edit preview unavailable: required recorded draft details/)).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Edit Assignment' })).not.toBeInTheDocument()
   })
 
   it('changes only local state, clears the worker on incompatible location changes, and resets across routes and remounts', async () => {

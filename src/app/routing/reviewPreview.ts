@@ -2,8 +2,26 @@ import { createElement } from 'react'
 import type { RouteObject } from 'react-router'
 import { assignmentDetailSegment, assignmentDraftEditSegment, assignmentDraftSegment, assignmentListPath, assignmentSegment } from '@/features/review/assignment/dev/assignmentPreviewPaths'
 import { archivedObservationOrigin, observationNavigationState, queueReturnState } from '@/features/review/dev/observationQueueNavigation'
-import { quarantineAssignmentDetailSegment, quarantineAssignmentFormSegment, quarantineAssignmentHistorySegment, quarantineBreadcrumbs, quarantineDetailSegment } from '@/features/review/dev/quarantinePreviewPaths'
-import { correctionQueuePath, correctionQueueSegment, dashboardPath, divisionQuarantinePath, divisionQuarantineSegment, historyPath, historySegment, observationPath, observationSegment, quarantinePath, quarantineSegment, queuePath, referralsPath, referralsSegment, reviewPreviewPaths } from '@/features/review/dev/reviewPreviewPaths'
+import {
+  correctionQueuePath,
+  correctionQueueSegment,
+  dashboardPath,
+  divisionQuarantineDetailSegment,
+  divisionQuarantineNewSegment,
+  divisionQuarantinePath,
+  divisionQuarantineSegment,
+  historyPath,
+  historySegment,
+  observationPath,
+  observationSegment,
+  quarantineAssignmentNewSegment,
+  quarantinePath,
+  quarantineSegment,
+  queuePath,
+  referralsPath,
+  referralsSegment,
+  reviewPreviewPaths,
+} from '@/features/review/dev/reviewPreviewPaths'
 import type { RoleNavigation } from './navigation'
 import type { RouteHandle } from './routeHandle'
 
@@ -15,17 +33,17 @@ function observationParentBreadcrumb(search: string, state: unknown) {
     : { label: 'Observation Review', to: reviewPreviewPaths.queue(search), state: queueReturnState(state) }
 }
 
-function observationBreadcrumbs(compare: boolean): RouteHandle {
+function observationBreadcrumbs(leafLabel?: string): RouteHandle {
   return {
     breadcrumbs: ({ observationId }, search, state) => [
       { label: 'Review', to: dashboardPath },
       observationParentBreadcrumb(search, state),
       ...(observationId ? [{
         label: observationId,
-        to: compare ? reviewPreviewPaths.observation(observationId, search) : undefined,
-        state: compare ? observationNavigationState(state) : undefined,
+        to: leafLabel ? reviewPreviewPaths.observation(observationId, search) : undefined,
+        state: leafLabel ? observationNavigationState(state) : undefined,
       }] : []),
-      ...(compare ? [{ label: 'Compare Versions' }] : []),
+      ...(leafLabel ? [{ label: leafLabel }] : []),
     ],
   }
 }
@@ -163,19 +181,49 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
           ],
         } satisfies RouteHandle,
       },
-      ...([
-        [quarantineDetailSegment, 'detail'],
-        [quarantineAssignmentFormSegment, 'form'],
-        [quarantineAssignmentDetailSegment, 'assignment'],
-        [quarantineAssignmentHistorySegment, 'history'],
-      ] as const).map(([path, surface]): RouteObject => ({
-        path,
+      {
+        path: divisionQuarantineNewSegment,
         lazy: async () => {
-          const { OperationalQuarantineDetailsPage } = await import('@/features/review/presentation/pages/OperationalQuarantineDetailsPage')
-          return { Component: () => createElement(OperationalQuarantineDetailsPage, { surface }) }
+          const { DivisionQuarantineFormPage } = await import('@/features/review/presentation/pages/DivisionQuarantineWorkflowPages')
+          return { Component: DivisionQuarantineFormPage }
         },
-        handle: { breadcrumbs: ({ quarantineId, assignmentId }) => quarantineBreadcrumbs(quarantineId, surface, assignmentId) } satisfies RouteHandle,
-      })),
+        handle: {
+          breadcrumbs: [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Division Operational Quarantine', to: divisionQuarantinePath },
+            { label: 'Quarantine a Division' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: divisionQuarantineDetailSegment,
+        lazy: async () => {
+          const { DivisionQuarantineDetailPage } = await import('@/features/review/presentation/pages/DivisionQuarantineWorkflowPages')
+          return { Component: DivisionQuarantineDetailPage }
+        },
+        handle: {
+          breadcrumbs: ({ quarantineId }) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Division Operational Quarantine', to: divisionQuarantinePath },
+            { label: quarantineId ?? 'Division Quarantine' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: quarantineAssignmentNewSegment,
+        lazy: async () => {
+          const { QuarantineAssignmentCreatePage } = await import('@/features/review/presentation/pages/DivisionQuarantineWorkflowPages')
+          return { Component: QuarantineAssignmentCreatePage }
+        },
+        handle: {
+          breadcrumbs: ({ quarantineId }) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Division Operational Quarantine', to: divisionQuarantinePath },
+            ...(quarantineId ? [{ label: quarantineId, to: reviewPreviewPaths.divisionQuarantine(quarantineId) }] : []),
+            { label: 'Create Quarantine Assignment' },
+          ],
+        } satisfies RouteHandle,
+      },
       {
         path: historySegment,
         lazy: async () => {
@@ -260,13 +308,43 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
         path: `${correctionQueueSegment}/:correctionId`,
         lazy: async () => {
           const { CorrectionDetailPage } = await import('@/features/review/presentation/pages/CorrectionDetailPage')
-          return { Component: CorrectionDetailPage }
+          return { Component: () => createElement<{ interactive?: boolean }>(CorrectionDetailPage, { interactive: true }) }
         },
         handle: {
           breadcrumbs: ({ correctionId }, search) => [
             { label: 'Review', to: dashboardPath },
             { label: 'Correction Queue', to: reviewPreviewPaths.correctionQueue(search) },
             { label: correctionId ?? 'Correction Details' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: `${correctionQueueSegment}/:correctionId/approve`,
+        lazy: async () => {
+          const { CorrectionDecisionPage } = await import('@/features/review/presentation/pages/CorrectionDecisionPage')
+          return { Component: () => createElement(CorrectionDecisionPage, { kind: 'approve' }) }
+        },
+        handle: {
+          breadcrumbs: ({ correctionId }, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Correction Queue', to: reviewPreviewPaths.correctionQueue(search) },
+            ...(correctionId ? [{ label: correctionId, to: reviewPreviewPaths.correction(correctionId, search) }] : []),
+            { label: 'Approve Correction' },
+          ],
+        } satisfies RouteHandle,
+      },
+      {
+        path: `${correctionQueueSegment}/:correctionId/reject`,
+        lazy: async () => {
+          const { CorrectionDecisionPage } = await import('@/features/review/presentation/pages/CorrectionDecisionPage')
+          return { Component: () => createElement(CorrectionDecisionPage, { kind: 'reject' }) }
+        },
+        handle: {
+          breadcrumbs: ({ correctionId }, search) => [
+            { label: 'Review', to: dashboardPath },
+            { label: 'Correction Queue', to: reviewPreviewPaths.correctionQueue(search) },
+            ...(correctionId ? [{ label: correctionId, to: reviewPreviewPaths.correction(correctionId, search) }] : []),
+            { label: 'Reject Correction' },
           ],
         } satisfies RouteHandle,
       },
@@ -325,15 +403,28 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
           const { ObservationReviewPage } = await import('@/features/review/presentation/pages/ObservationReviewPage')
           return { Component: () => createElement<{ preview?: boolean }>(ObservationReviewPage, { preview: true }) }
         },
-        handle: observationBreadcrumbs(false),
+        handle: observationBreadcrumbs(),
       },
+      ...([
+        ['verify', 'verify', 'Verify Observation'],
+        ['flag', 'flag', 'Flag Observation'],
+        ['correction', 'request-correction', 'Request Correction'],
+        ['refer', 'refer', 'Refer to Expert'],
+      ] as const).map(([segment, kind, title]): RouteObject => ({
+        path: `${observationRoute}/${segment}`,
+        lazy: async () => {
+          const { ObservationDecisionPage } = await import('@/features/review/presentation/pages/ObservationDecisionPage')
+          return { Component: () => createElement(ObservationDecisionPage, { kind }) }
+        },
+        handle: observationBreadcrumbs(title),
+      })),
       {
         path: `${observationRoute}/compare`,
         lazy: async () => {
           const { ObservationComparePage } = await import('@/features/review/presentation/pages/ObservationComparePage')
           return { Component: () => createElement<{ preview?: boolean }>(ObservationComparePage, { preview: true }) }
         },
-        handle: observationBreadcrumbs(true),
+        handle: observationBreadcrumbs('Compare Versions'),
       },
       {
         path: `${observationRoute}/evidence`,

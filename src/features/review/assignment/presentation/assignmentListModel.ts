@@ -21,6 +21,47 @@ export interface AssignmentListFilters {
   worker: string
 }
 
+const FIXTURE_DISPLAY_IDS: Readonly<Record<string, string>> = {
+  'DEMO-FIELDWORK:RIDGE-DRAFT': 'ASG-0001',
+  'DEMO-FIELDWORK:RIDGE-ASSIGNED': 'ASG-0002',
+  'DEMO-FIELDWORK:RIDGE-IN-PROGRESS': 'ASG-0003',
+  'DEMO-FIELDWORK:VALLEY-DONE': 'ASG-0004',
+  'DEMO-FIELDWORK:VALLEY-COMPLETED': 'ASG-0005',
+  'DEMO-FIELDWORK:VALLEY-CANCELLED': 'ASG-0006',
+  'DEMO-FIELDWORK:RIDGE-REASSIGNED': 'ASG-0007',
+  'DEMO-FIELDWORK:ARCHIVED': 'ASG-0008',
+  'ASG-M02-DEMO/drainage:ridge': 'ASG-0009',
+  'ASG-M02-DEMO/drainage:sibling': 'ASG-0010',
+  'ASG-M02-DEMO/inspection:valley': 'ASG-0011',
+  'ASG-M02-DEMO/summary': 'ASG-0012',
+  'ASG-M02-DEMO/recent': 'ASG-0013',
+  'ASG-M02-DEMO/older': 'ASG-0014',
+  'ASG-M02-DEMO/missing-time': 'ASG-0015',
+  'ASG-M02-DEMO/cancelled': 'ASG-0016',
+  'ASG-A06-DEMO/inspection:ridge': 'ASG-0017',
+  'ASG-A06-DEMO/task:valley': 'ASG-0018',
+}
+
+/**
+ * Maps canonical internal fixture assignment IDs to a consistent human-readable
+ * display ID (`ASG-0001`, `ASG-0002`, ...) while preserving canonical IDs for routing
+ * and backend/fixture references.
+ */
+export function assignmentDisplayId(id: string): string {
+  if (Object.hasOwn(FIXTURE_DISPLAY_IDS, id)) {
+    return FIXTURE_DISPLAY_IDS[id]
+  }
+  const quarantineMatch = /^ASG-Q(\d+)$/.exec(id)
+  if (quarantineMatch) {
+    return `ASG-${String(100 + Number.parseInt(quarantineMatch[1], 10)).padStart(4, '0')}`
+  }
+  const numericMatch = /^ASG-(\d+)$/.exec(id)
+  if (numericMatch) {
+    return `ASG-${numericMatch[1].padStart(4, '0')}`
+  }
+  return id
+}
+
 export const defaultAssignmentListFilters: AssignmentListFilters = {
   status: 'all', search: '', type: '', division: '', worker: '',
 }

@@ -9,7 +9,7 @@ const assignmentDraftRoot = `${assignmentSegment}/draft`
 export const assignmentDraftSegment = `${assignmentDraftRoot}/new`
 export const assignmentDraftPath = `${queuePath}/${assignmentDraftSegment}`
 export const assignmentDraftEditSegment = `${assignmentDraftRoot}/:assignmentId/edit`
-export const assignmentHistoryPath = `${historyPath}?section=assignments`
+export const assignmentHistoryPath = historyPath
 const detailRoutes = [{ path: `${queuePath}/${assignmentDetailSegment}` }]
 const draftEditSuffix = '/edit'
 

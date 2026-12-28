@@ -4,9 +4,13 @@ import type {
   CorrectionRequestInput,
   DecisionMeta,
   ExpertDiagnosisInput,
+  FieldworkAssignmentUpdateInput,
   FlagInput,
+  QuarantineAssignmentInput,
+  QuarantineAssignmentUpdateInput,
   QuarantineDivisionInput,
   ReleaseDivisionInput,
+  RemoveAssignmentInput,
   EndProcessInput,
   ReferralInput,
   RejectCorrectionInput,
@@ -24,6 +28,9 @@ export const reviewKeys = {
   all: ['review'] as const,
   workspace: () => ['review', 'workspace'] as const,
   observation: (id: string) => ['review', 'observation', id] as const,
+  quarantineAssignmentOptions: (id: string) => ['review', 'quarantineAssignmentOptions', id] as const,
+  createdQuarantineAssignments: () => ['review', 'createdQuarantineAssignments'] as const,
+  fieldworkAssignmentState: () => ['review', 'fieldworkAssignmentState'] as const,
 }
 
 export function useReviewWorkspace() {
@@ -34,6 +41,33 @@ export function useReviewWorkspace() {
 export function useObservationReview(id: string) {
   const { port } = useReviewServices()
   return useQuery({ queryKey: reviewKeys.observation(id), queryFn: ({ signal }) => port.getObservationReview(id, signal) })
+}
+
+export function useQuarantineAssignmentOptions(quarantineId: string) {
+  const { port } = useReviewServices()
+  return useQuery({
+    queryKey: reviewKeys.quarantineAssignmentOptions(quarantineId),
+    queryFn: ({ signal }) => {
+      if (!port.getQuarantineAssignmentOptions) throw new Error('Quarantine assignment options are unavailable.')
+      return port.getQuarantineAssignmentOptions(quarantineId, signal)
+    },
+  })
+}
+
+export function useCreatedQuarantineAssignments() {
+  const { port } = useReviewServices()
+  return useQuery({
+    queryKey: reviewKeys.createdQuarantineAssignments(),
+    queryFn: ({ signal }) => port.getCreatedQuarantineAssignments ? port.getCreatedQuarantineAssignments(signal) : Promise.resolve([]),
+  })
+}
+
+export function useFieldworkAssignmentState() {
+  const { port } = useReviewServices()
+  return useQuery({
+    queryKey: reviewKeys.fieldworkAssignmentState(),
+    queryFn: ({ signal }) => port.getFieldworkAssignmentState ? port.getFieldworkAssignmentState(signal) : Promise.resolve({ overrides: [], historyEntries: [] }),
+  })
 }
 
 type Meta = { meta: DecisionMeta }
@@ -107,6 +141,41 @@ export function useReviewActions() {
         setCachedStatus(client, correction.observation.id, 'resubmitted')
         await refresh()
       },
+    }),
+    createQuarantineAssignments: useMutation({
+      mutationFn: (v: { input: QuarantineAssignmentInput } & Meta) => {
+        if (!port.createQuarantineAssignments) throw new Error('Quarantine assignment creation is unavailable.')
+        return port.createQuarantineAssignments(v.input, v.meta)
+      },
+      onSuccess: refresh,
+    }),
+    updateQuarantineAssignment: useMutation({
+      mutationFn: (v: { id: string; input: QuarantineAssignmentUpdateInput } & Meta) => {
+        if (!port.updateQuarantineAssignment) throw new Error('Quarantine assignment editing is unavailable.')
+        return port.updateQuarantineAssignment(v.id, v.input, v.meta)
+      },
+      onSuccess: refresh,
+    }),
+    removeQuarantineAssignment: useMutation({
+      mutationFn: (v: { id: string; input: RemoveAssignmentInput } & Meta) => {
+        if (!port.removeQuarantineAssignment) throw new Error('Quarantine assignment removal is unavailable.')
+        return port.removeQuarantineAssignment(v.id, v.input, v.meta)
+      },
+      onSuccess: refresh,
+    }),
+    updateFieldworkAssignment: useMutation({
+      mutationFn: (v: { id: string; input: FieldworkAssignmentUpdateInput } & Meta) => {
+        if (!port.updateFieldworkAssignment) throw new Error('Fieldwork assignment editing is unavailable.')
+        return port.updateFieldworkAssignment(v.id, v.input, v.meta)
+      },
+      onSuccess: refresh,
+    }),
+    removeFieldworkAssignment: useMutation({
+      mutationFn: (v: { id: string; input: RemoveAssignmentInput } & Meta) => {
+        if (!port.removeFieldworkAssignment) throw new Error('Fieldwork assignment removal is unavailable.')
+        return port.removeFieldworkAssignment(v.id, v.input, v.meta)
+      },
+      onSuccess: refresh,
     }),
   }
 }

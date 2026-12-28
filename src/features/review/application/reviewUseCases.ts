@@ -4,9 +4,13 @@ import {
   approveErrors,
   correctionRequestErrors,
   expertDiagnosisErrors,
+  fieldworkAssignmentUpdateErrors,
   flagErrors,
+  quarantineAssignmentErrors,
+  quarantineAssignmentUpdateErrors,
   referralErrors,
   rejectErrors,
+  removeAssignmentErrors,
   resubmissionErrors,
   verifyErrors,
   type FieldErrors,
@@ -76,5 +80,79 @@ export function createReviewUseCases(port: ReviewPort): ReviewPort {
       await guard(resubmissionErrors(input))
       return port.simulateResubmission(id, trimmed(input), expectedVersion)
     },
+    ...(port.getQuarantineAssignmentOptions
+      ? {
+          async getQuarantineAssignmentOptions(quarantineId, signal) {
+            if (!quarantineId.trim()) throw new AppError('validation', 'A quarantine ID is required.')
+            return port.getQuarantineAssignmentOptions!(quarantineId.trim(), signal)
+          },
+        }
+      : {}),
+    ...(port.createQuarantineAssignments
+      ? {
+          async createQuarantineAssignments(input, meta) {
+            await guard(quarantineAssignmentErrors(input))
+            return port.createQuarantineAssignments!(
+              {
+                ...trimmed(input),
+                fieldWorkerIds: input.fieldWorkerIds.map((id) => id.trim()).filter(Boolean),
+              },
+              meta,
+            )
+          },
+        }
+      : {}),
+    ...(port.updateQuarantineAssignment
+      ? {
+          async updateQuarantineAssignment(assignmentId, input, meta) {
+            if (!assignmentId.trim()) throw new AppError('validation', 'An assignment ID is required.')
+            await guard(quarantineAssignmentUpdateErrors(input))
+            return port.updateQuarantineAssignment!(
+              assignmentId.trim(),
+              {
+                ...trimmed(input),
+                fieldWorkerId: input.fieldWorkerId?.trim() || null,
+              },
+              meta,
+            )
+          },
+        }
+      : {}),
+    ...(port.removeQuarantineAssignment
+      ? {
+          async removeQuarantineAssignment(assignmentId, input, meta) {
+            if (!assignmentId.trim()) throw new AppError('validation', 'An assignment ID is required.')
+            await guard(removeAssignmentErrors(input))
+            return port.removeQuarantineAssignment!(assignmentId.trim(), trimmed(input), meta)
+          },
+        }
+      : {}),
+    ...(port.updateFieldworkAssignment
+      ? {
+          async updateFieldworkAssignment(assignmentId, input, meta) {
+            if (!assignmentId.trim()) throw new AppError('validation', 'An assignment ID is required.')
+            await guard(fieldworkAssignmentUpdateErrors(input))
+            return port.updateFieldworkAssignment!(
+              assignmentId.trim(),
+              {
+                ...trimmed(input),
+                fieldWorkerId: input.fieldWorkerId?.trim() || null,
+                taskCategoryId: input.taskCategoryId?.trim() || null,
+                taskInputs: input.taskInputs?.map((label) => label.trim()),
+              },
+              meta,
+            )
+          },
+        }
+      : {}),
+    ...(port.removeFieldworkAssignment
+      ? {
+          async removeFieldworkAssignment(assignmentId, input, meta) {
+            if (!assignmentId.trim()) throw new AppError('validation', 'An assignment ID is required.')
+            await guard(removeAssignmentErrors(input))
+            return port.removeFieldworkAssignment!(assignmentId.trim(), trimmed(input), meta)
+          },
+        }
+      : {}),
   }
 }
