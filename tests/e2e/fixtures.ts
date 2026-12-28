@@ -12,6 +12,7 @@ export function registerTestServer(suite: typeof test, { fixtureAuth = false, an
     server = await createServer({
       define: {
         'import.meta.env.VITE_DATA_SOURCE': JSON.stringify(fixtureAuth ? 'fixtures' : 'api'),
+        ...(!fixtureAuth ? { 'import.meta.env.VITE_IDENTITY_API_URL': JSON.stringify(process.env.VITE_IDENTITY_API_URL ?? 'http://localhost:3001') } : {}),
         ...(analyticsMode ? { 'import.meta.env.VITE_ANALYTICS_MODE': JSON.stringify(analyticsMode) } : {}),
       },
       server: { host: '127.0.0.1', port: 0, ws: false },

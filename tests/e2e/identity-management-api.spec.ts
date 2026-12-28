@@ -205,7 +205,7 @@ for (const flow of ['recovery', 'management', 'sessions']) {
       await page.getByLabel('Administrator recovery code',{exact:true}).fill('x'.repeat(43))
     }
     await page.getByRole('button',{name:'Log In',exact:true}).click()
-    if(flow==='recovery'){
+    if (flow === 'recovery') {
       await expect(page).toHaveURL(/login\/mfa-setup/)
       expect(writes).toEqual(['/auth/mfa/recover'])
       return
