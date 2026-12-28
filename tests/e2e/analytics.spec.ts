@@ -14,7 +14,7 @@ const screens = [
 const widths = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920, 3840]
 
 test.describe('Analytics fixture preview', () => {
-  const url = registerTestServer(test, { analyticsMode: 'demo' })
+  const url = registerTestServer(test, { fixtureAuth: true, analyticsMode: 'demo' })
 
   for (const [path, label, title] of screens) {
     test(`${label} loads through the sidebar and fits the supported widths`, async ({ page }, testInfo) => {
@@ -105,11 +105,17 @@ test.describe('Analytics access boundaries', () => {
   test('production-style default denies all Analytics entry points and excludes the demo', async ({ page }) => {
     for (const [path] of screens) {
       await page.goto(url('/analytics' + path))
-      await expect(page.getByText('Analytics sign-in unavailable')).toBeVisible()
+      if (path === '') {
+        await expect(page).toHaveURL(url('/login?next=%2Fanalytics'))
+        await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
+      } else {
+        await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+      }
+      await expect(page.getByRole('heading', { name: 'Analytics Dashboard' })).toHaveCount(0)
     }
     await page.goto(url('/analytics/freshness'))
     await expect(page).toHaveURL(url('/analytics/freshness'))
-    await expect(page.getByText('Analytics sign-in unavailable')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
     await page.goto(url('/analytics-demo'))
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   })

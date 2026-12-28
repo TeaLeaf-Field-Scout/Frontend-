@@ -1,3 +1,4 @@
+import { useCurrentSession } from '../session/sessionContext'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { DivisionId, EstateId, UserId } from '@/shared/types'
 import type { DivisionInput, EstateInput, ScopeChangeInput, UserInput, VersionedInput } from '../../application/ports'
@@ -22,6 +23,16 @@ export const identityKeys = {
   profile: (id: UserId) => [...IDENTITY_KEY, 'profile', id] as const,
   auditLog: () => [...IDENTITY_KEY, 'audit-log'] as const,
   configuration: () => [...IDENTITY_KEY, 'configuration'] as const,
+}
+
+export function usePersonalProfile() {
+  const { live } = useIdentityServices()
+  const { user } = useCurrentSession()
+  return useQuery({ queryKey: ['identity', 'self', user.id], enabled: !!live, retry: false, queryFn: async () => {
+    const profile = await live!.profile()
+    if (profile.companyUserId !== user.companyUserId || profile.role !== user.role) throw new Error('Session changed')
+    return profile
+  } })
 }
 
 export function useAdminDashboard() {

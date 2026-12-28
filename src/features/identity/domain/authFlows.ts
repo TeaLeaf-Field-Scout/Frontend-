@@ -42,6 +42,7 @@ export interface ResetAuthorization {
 /** A valid activation invitation, as described by the backend. */
 export interface ActivationInvitation {
   userId: string | null
+  companyUserId?: string | null
   fullName: string | null
   /** True for Administrators: an authenticator app must be enrolled after the password. */
   requiresMfaEnrollment: boolean

@@ -32,9 +32,10 @@ function DashboardKpi({ to, children }: { to?: string; children: ReactNode }) {
 /** REV-01 Supervisor Dashboard. */
 export function ReviewDashboardPage({
   queuePath = reviewPaths.queue,
-  preview = false,
+  preview: requestedPreview = false,
   assignmentPath,
 }: { queuePath?: string; preview?: boolean; assignmentPath?: string } = {}) {
+  const preview = import.meta.env.DEV && requestedPreview
   usePageBreadcrumbs([{ label: 'Review', to: reviewPaths.dashboard }, { label: 'Dashboard' }])
   const query = useReviewWorkspace()
   const now = useReviewClock()

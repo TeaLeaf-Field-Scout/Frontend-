@@ -43,6 +43,7 @@ import { EstateChecklist, LegendText, PersonalDetailsFields, RoleChangeDialog, R
 import { useIdentityServices } from '../../services/identityServices'
 import { useCreateUser, useDivisions, useEstates, useUpdateUser, useUserDetail, useUsers } from '../../services/queries'
 import { useSession } from '../../session/sessionContext'
+import { submissionError, useProvisionAccount } from './LiveCreateUserPage'
 import type { UserSavedState } from './UserDetailPage'
 import styles from '../../components/identity.module.css'
 
@@ -99,6 +100,13 @@ function draftFor(user: IdentityUser, divisions: readonly DivisionSummary[]): { 
 
 /** ID-05 Create User (15:712) and ID-06 Edit User (15:891). */
 export function UserFormPage({ mode }: { mode: 'create' | 'edit' }) {
+  const { provisionAccount } = useIdentityServices()
+  if (mode === 'create' && provisionAccount) return <div className={styles.page}><CreateBreadcrumbs /><UserForm users={[]} estates={[]} divisions={[]} /></div>
+
+  return <FixtureUserFormPage mode={mode} />
+}
+
+function FixtureUserFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const estates = useEstates()
   const divisions = useDivisions()
   const users = useUsers()
@@ -202,7 +210,9 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
   const editing = Boolean(user)
   const navigate = useNavigate()
   const { demo } = useDemoWording()
-  const { clock } = useIdentityServices()
+  const { clock, provisionAccount } = useIdentityServices()
+  const api = !editing && !!provisionAccount
+  const { creation, submit } = useProvisionAccount(provisionAccount)
   const { state: session } = useSession()
   const createUser = useCreateUser()
   const updateUser = useUpdateUser(user?.id ?? '')
@@ -418,6 +428,11 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
         return []
     }
   }
+  if (api && creation.data) return <Card title="Account created">
+    <p role="status">Company User ID: <strong>{creation.data.companyUserId}</strong></p>
+    <p>Pending activation. The email service accepted the invitation for delivery.</p>
+    <Button onClick={() => { creation.reset(); setValue('role',''); setValue('fullName',''); setValue('email','') }} variant="secondary">Create another user</Button>
+  </Card>
   const invitationNote = demo
     ? 'No password is set here. In the live service the backend starts an invitation so the user can set up sign-in; in demonstration mode no invitation is sent.'
     : 'No password is set here. The backend starts an invitation so the user can set up sign-in; its status is shown after the account is created.'
@@ -427,13 +442,13 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
       <PageHeader
         back={{ to: cancelTo, label: user ? 'Back to user' : 'Back to users' }}
         title={user ? 'Edit User' : 'Create User'}
-        subtitle={user ? `${user.id} · Changes are saved as an administrative update` : `Add a ${demo ? 'demo ' : ''}account and assign scope`}
+        subtitle={api ? 'Add an account and send an activation invitation' : user ? `${user.id} · Changes are saved as an administrative update` : `Add a ${demo ? 'demo ' : ''}account and assign scope`}
         actions={
           <>
             <ButtonLink to={cancelTo} variant="secondary">
               Cancel
             </ButtonLink>
-            <Button type="submit" form="user-form" icon="check" loading={editing && mutation.isPending} loadingLabel="Saving…">
+            <Button type="submit" form="user-form" icon="check" disabled={api && creation.isPending} loading={api ? creation.isPending : editing && mutation.isPending} loadingLabel={api ? 'Creating...' : 'Saving...'}>
               {user ? 'Save changes' : 'Create user'}
             </Button>
           </>
@@ -465,7 +480,8 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
 
       <div className={styles.withSide}>
         <Card title="Account details">
-          <form id="user-form" className={styles.form} onSubmit={onSubmit} noValidate>
+          <form id="user-form" className={styles.form} onSubmit={api ? submit : onSubmit} noValidate={!api}>
+            {api && creation.error && <Banner tone="error" title="Could not create user">{submissionError(creation.error)}</Banner>}
             {!user && (
               <div className={styles.readOnlyField}>
                 <span className={styles.readOnlyLabel}>Company User ID</span>
@@ -473,9 +489,9 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
               </div>
             )}
             <div className={styles.formGrid}>
-              <TextField label="Full name" required placeholder="e.g. Ishara Kumari" error={errors.fullName?.message} {...register('fullName')} />
+              <TextField label="Full name" maxLength={api ? 150 : undefined} required placeholder="e.g. Ishara Kumari" error={errors.fullName?.message} {...register('fullName')} />
               <TextField
-                label="Email"
+                label="Email" maxLength={api ? 255 : undefined}
                 required
                 type="email"
                 icon="mail"
@@ -485,15 +501,15 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
                 {...register('email')}
               />
               <TextField
-                label="Phone number"
-                required
+                label="Phone number" disabled={api}
+                required={!api}
                 type="tel"
                 autoComplete="off"
                 placeholder="+94771234567 or 0771234567"
                 error={errors.phone?.message}
                 {...register('phone')}
               />
-              <TextField label="Employee / Staff ID" required autoComplete="off" placeholder="e.g. EMP-014" error={errors.employeeId?.message} {...register('employeeId')} />
+              <TextField label="Employee / Staff ID" disabled={api} required={!api} autoComplete="off" placeholder="e.g. EMP-014" error={errors.employeeId?.message} {...register('employeeId')} />
               <Controller
                 control={control}
                 name="role"
@@ -512,17 +528,17 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
                   />
                 )}
               />
-              <SelectField
+              {api ? <SelectField label="Status" disabled value="pending" options={[{value:'pending',label:'Pending activation'}]} /> : <SelectField
                 label="Status"
                 options={[
                   { value: 'active', label: 'Active' },
                   { value: 'inactive', label: 'Inactive' },
                 ]}
                 {...register('status')}
-              />
+              />}
               <SelectField
-                label="Preferred language"
-                required
+                label="Preferred language" disabled={api}
+                required={!api}
                 placeholder="Select language"
                 options={PREFERRED_LANGUAGES}
                 error={errors.preferredLanguage?.message}
@@ -530,6 +546,7 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
               />
             </div>
 
+            {api ? <p className={styles.caption}>Staff details and organizational assignments are unavailable during account creation.</p> : <>
             {showPersonal && <PersonalDetailsFields register={register} errors={errors} today={today} />}
 
             <h3 className={styles.sectionTitle}>Scope assignment</h3>
@@ -633,6 +650,7 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
               fieldWorkerEstateId={fieldWorkerEstates.size > 0 ? [...fieldWorkerEstates][0] ?? '' : ''}
             />
 
+            </>}
             {!user && <p className={styles.caption}>{invitationNote}</p>}
           </form>
         </Card>
@@ -640,7 +658,8 @@ function UserForm({ user: loadedUser, estates, divisions, users, onReload }: Use
         <div className={styles.stack}>
           <Card title="Role permissions preview">
             <p className={definition ? styles.idStrong : styles.muted}>{definition ? ROLE_LABELS[definition.role] : 'Role not selected'}</p>
-            {definition && (
+            {api && role && <p>{role === 'ADMINISTRATOR' ? 'User management requires activation and authenticator verification.' : 'Organizational access is assigned separately.'}</p>}
+            {!api && definition && (
               <ul className={styles.permissionList}>
                 {definition.permissions.map((code) => (
                   <li key={code}>

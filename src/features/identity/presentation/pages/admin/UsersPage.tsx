@@ -33,9 +33,14 @@ const ROLE_FILTER_ORDER: UserRole[] = ['ADMINISTRATOR', 'SUPERVISOR', 'DISEASE_E
 type StatusFilter = 'all' | 'active' | 'inactive'
 
 /** ID-03 User Management (Figma 15:2). */
+import { useQuery } from '@tanstack/react-query'
+import type { DirectoryEntry } from '../../../infrastructure/liveManagement'
+import { useIdentityServices as useLiveServices } from '../../services/identityServices'
 export function UsersPage() {
+  const { live } = useLiveServices()
+
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Users' }])
-  const users = useUsers()
+  const preview = useUsers()
   const estates = useEstates()
   const divisions = useDivisions()
   const { demoWord } = useDemoWording()
@@ -63,7 +68,7 @@ export function UsersPage() {
   )
 
   const filtered = useMemo(() => {
-    return (users.data ?? []).filter((user) => {
+    return (preview.data ?? []).filter((user) => {
       if (role !== 'all' && user.role !== role) return false
       if (status !== 'all' && user.status !== status) return false
       if (estate !== 'all') {
@@ -79,11 +84,22 @@ export function UsersPage() {
       }
       return true
     })
-  }, [users.data, role, status, estate, term, estateOfDivision])
+  }, [preview.data, role, status, estate, term, estateOfDivision])
 
   const filtersActive = search !== '' || role !== 'all' || estate !== 'all' || status !== 'active'
   const table = useTableSort(filtered, { user: (user) => user.fullName, id: (user) => user.id, role: (user) => ROLE_LABELS[user.role], status: (user) => user.status })
-  const pageRows = paginate(table.rows, page, PAGE_SIZE)
+  const searchParams = new URLSearchParams({
+    page: String(page), pageSize: String(PAGE_SIZE),
+    ...(term ? { search: term } : {}), ...(role !== 'all' ? { role } : {}),
+    ...(status !== 'all' ? { status } : {}),
+    sort: table.sort?.columnId === 'id' ? 'companyUserId' : table.sort?.columnId === 'user' ? 'fullName' : table.sort?.columnId ?? 'fullName',
+    direction: table.sort?.direction === 'descending' ? 'desc' : 'asc',
+  }).toString()
+  const directory = useQuery({ queryKey: ['identity','directory',searchParams], enabled: !!live,
+    queryFn: () => live!.directory(searchParams) })
+  const users = live ? directory : preview
+  const total = live ? directory.data?.total ?? 0 : filtered.length
+  const pageRows = live ? directory.data?.items ?? [] : paginate(table.rows, page, PAGE_SIZE)
   const estateCount = estates.data?.length
   const divisionCount = divisions.data?.length
 
@@ -105,8 +121,8 @@ export function UsersPage() {
       <PageHeader
         title="User Management"
         subtitle={
-          users.data
-            ? `${users.data.length} ${demoWord}accounts across ${estateCount ?? '…'} estates and ${divisionCount ?? '…'} divisions`
+          live ? (directory.data ? total + (total === 1 ? ' matching account' : ' matching accounts') : "Accounts, roles and scope") : preview.data
+            ? `${preview.data.length} ${demoWord}accounts across ${estateCount ?? '…'} estates and ${divisionCount ?? '…'} divisions`
             : 'Accounts, roles and scope'
         }
         actions={
@@ -163,7 +179,7 @@ export function UsersPage() {
           <ErrorState error={users.error} onRetry={() => void users.refetch()} />
         ) : (
           <>
-            <DataTable<IdentityUser>
+            <DataTable<IdentityUser | DirectoryEntry>
               caption="Users"
               sort={table.sort}
               onSort={(id) => { table.onSort(id); setPage(1) }}
@@ -187,10 +203,10 @@ export function UsersPage() {
               columns={[
                 // Email is not listed; it is searchable here and shown on the user's details page.
                 { id: 'user', header: 'Employee', sortable: true, cell: (user) => <PersonCell name={user.fullName} to={userPath(user.id)} /> },
-                { id: 'id', header: 'User ID', sortable: true, width: '13%', cell: (user) => <span className={cx(styles.muted, styles.nowrap)}>{user.id}</span> },
+                { id: 'id', header: 'User ID', sortable: true, width: '13%', cell: (user) => <span className={cx(styles.muted, styles.nowrap)}>{'companyUserId' in user ? user.companyUserId : user.id}</span> },
                 { id: 'role', header: 'Role', sortable: true, width: '17%', cell: (user) => <RoleBadge role={user.role} /> },
-                { id: 'scope', header: 'Assigned Scope', width: '24%', cell: (user) => <span className={styles.muted}>{scopeLabel(user)}</span> },
-                { id: 'status', header: 'Status', sortable: true, width: '12%', cell: (user) => <StatusBadge status={user.status} /> },
+                { id: 'scope', header: 'Assigned Scope', width: '24%', cell: (user) => <span className={styles.muted}>{'estateIds' in user ? scopeLabel(user) : 'Unavailable'}</span> },
+                { id: 'status', header: 'Status', sortable: true, width: '12%', cell: (user) => user.status === 'active' || user.status === 'inactive' ? <StatusBadge status={user.status} /> : <span>{user.status === 'pending' ? 'Pending activation' : user.status}</span> },
                 {
                   id: 'actions',
                   header: 'Actions',
@@ -209,12 +225,13 @@ export function UsersPage() {
                 },
               ]}
             />
-            {!users.isPending && filtered.length > 0 && (
-              <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} itemLabel={`${demoWord}users`} />
+            {!users.isPending && total > 0 && (
+              <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} itemLabel={`${demoWord}users`} />
             )}
           </>
         )}
       </Card>
+
     </div>
   )
 }

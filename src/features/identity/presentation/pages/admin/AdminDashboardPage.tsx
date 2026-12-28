@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import type { Statistics } from '../../../infrastructure/liveManagement'
 import { Link, useNavigate } from 'react-router'
 import { BarList, Button, ButtonLink, Card, DataTable, KpiCard, PageHeader, Skeleton, usePageBreadcrumbs } from '@/shared/components'
 import { ROLE_LABELS, type UserRole } from '@/shared/types'
@@ -44,12 +46,13 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** A KPI whose source has no contract yet: shown as not reported, never as zero. */
 const NOT_REPORTED = '—'
 
-function KpiRow({ data }: { data: AdminDashboard }) {
+function KpiRow({ data }: { data: AdminDashboard | Statistics }) {
   const alerts = useSecurityAlerts()
   const configuration = useConfiguration()
   const inactiveUsers = data.totalUsers - data.activeUsers
-  const activeEstates = data.estates.filter((estate) => estate.status === 'active').length
-  const inactiveDivisions = data.divisionCount - data.activeDivisionCount
+  const live = 'estateCount' in data
+  const activeEstates = live ? data.estateCount : data.estates.filter((estate) => estate.status === 'active').length
+  const inactiveDivisions = live ? null : data.divisionCount - data.activeDivisionCount
   const alertCount = alerts.data ? alerts.data.alerts.length : null
   const enabledRules = configuration.data ? enabledRuleCount(configuration.data.current.document) : null
   return (
@@ -68,9 +71,9 @@ function KpiRow({ data }: { data: AdminDashboard }) {
       </Link>
       <Link to="/admin/estates" className={styles.kpiLink}>
         <KpiCard
-          label="Active estates"
+          label={live ? 'Total estates' : 'Active estates'}
           value={activeEstates}
-          caption={`of ${plural(data.estates.length, 'estate')} · ${data.estates.map((estate) => shortEstateName(estate.name)).join(' · ')}`}
+          caption={live ? 'Registered estates' : `of ${plural(data.estates.length, 'estate')} · ${data.estates.map((estate) => shortEstateName(estate.name)).join(' · ')}`}
           icon="map"
           tone="info"
         />
@@ -79,16 +82,16 @@ function KpiRow({ data }: { data: AdminDashboard }) {
         <KpiCard
           label="Total divisions"
           value={data.divisionCount}
-          caption={inactiveDivisions === 0 ? 'All divisions active' : `${inactiveDivisions} inactive`}
+          caption={live ? 'Registered divisions' : inactiveDivisions === 0 ? 'All divisions active' : `${inactiveDivisions} inactive`}
           icon="layers"
           tone="purple"
         />
       </Link>
       <Link to="/admin/device-sessions" className={styles.kpiLink}>
         <KpiCard
-          label="Active device sessions"
-          value={data.activeDeviceSessions}
-          caption={`${plural(data.revokedSessionsThisWeek, 'session')} revoked this week`}
+          label={live ? 'Active sessions' : 'Active device sessions'}
+          value={live ? data.activeSessions : data.activeDeviceSessions}
+          caption={live ? 'Across all accounts' : `${plural(data.revokedSessionsThisWeek, 'session')} revoked this week`}
           icon="phone"
           tone="warning"
         />
@@ -101,8 +104,8 @@ function KpiRow({ data }: { data: AdminDashboard }) {
       }}>
         <KpiCard
           label="Accounts requiring attention"
-          value={data.attention.length}
-          caption={data.attention.length === 0 ? 'Nothing waiting' : 'See the list below'}
+          value={live ? NOT_REPORTED : data.attention.length}
+          caption={live ? 'Unavailable' : data.attention.length === 0 ? 'Nothing waiting' : 'See the list below'}
           icon="alert"
           tone="warning"
         />
@@ -149,7 +152,10 @@ function KpiSkeleton() {
  */
 export function AdminDashboardPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Dashboard' }])
-  const query = useAdminDashboard()
+  const { live } = useIdentityServices()
+  const preview = useAdminDashboard()
+  const statistics = useQuery({ queryKey: ['identity','statistics'], enabled: !!live, queryFn: () => live!.statistics() })
+  const query = live ? statistics : preview
   const { clock, demo } = useIdentityServices()
   const exportAction = useExportAction('dashboard')
   const navigate = useNavigate()
@@ -209,12 +215,12 @@ export function AdminDashboardPage() {
             </Link>
           }
         >
-          <SectionBoundary queries={[query]} unavailable="The Identity service does not provide estates yet.">
+          <SectionBoundary queries={[preview]} unavailable="The Identity service does not provide estates yet.">
             {() => (
               <>
                 <BarList
                   label="Divisions per estate"
-                  items={query.data!.estates.map((estate, index) => ({
+                  items={preview.data!.estates.map((estate, index) => ({
                     id: estate.id,
                     label: `${shortEstateName(estate.name)} · ${estate.region}`,
                     value: estate.divisionCount,
@@ -223,7 +229,7 @@ export function AdminDashboardPage() {
                 />
                 <DataTable<EstateSummary>
                   caption="Estate coverage"
-                  rows={query.data!.estates}
+                  rows={preview.data!.estates}
                   rowKey={(estate) => estate.id}
                   onRowActivate={(estate) => navigate(estatePath(estate.id))}
                   columns={[

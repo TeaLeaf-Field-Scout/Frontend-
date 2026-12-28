@@ -83,6 +83,8 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
   const navigate = useNavigate()
   const { search, state } = useLocation()
   const [failure, setFailure] = useState<AuthFailure | null>(null)
+  const [recovering, setRecovering] = useState(false)
+  const [recoveryCode, setRecoveryCode] = useState('')
   const [authorizationRequired, setAuthorizationRequired] = useState(false)
   const [enrollmentAuthorization, setEnrollmentAuthorization] = useState('')
   const [storedUserId] = useState(() => rememberedUserId?.load() ?? null)
@@ -97,12 +99,27 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
 
   const onSignIn = signInForm.handleSubmit(async (values) => {
     setFailure(null)
-    const grant = authorizationRequired ? enrollmentAuthorization.trim() : undefined
+    const grant = authorizationRequired && !recovering ? enrollmentAuthorization.trim() : undefined
+    if (grant !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(grant)) {
+      setFailure({
+        tone: 'warning',
+        title: 'Check your enrollment authorization',
+        message: 'Enter all 43 characters from the email. Use letters, numbers, hyphens and underscores only.',
+        restart: false,
+      })
+      return
+    }
+    const code = recovering ? recoveryCode.trim() : undefined
+    if (recovering && !/^[A-Za-z0-9_-]{43}$/.test(code ?? '')) {
+      setFailure({ tone: 'warning', title: 'Check your recovery code', message: 'Enter the complete 43-character code you saved at enrollment.', restart: false })
+      return
+    }
+    setRecoveryCode('')
     setEnrollmentAuthorization('')
     try {
       if (signInReporting) await signInReporting(values)
       else {
-        const result = await signIn({ ...values, enrollmentAuthorization: grant })
+        const result = await signIn({ ...values, enrollmentAuthorization: grant, ...(code ? { recoveryCode: code } : {}) })
         const next = new URLSearchParams(search).get('next')
         if (result.status === 'mfa_required') {
           setAuthorizationRequired(false)
@@ -112,6 +129,7 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
         }
         if (result.status === 'mfa_enrollment_required') {
           setAuthorizationRequired(false)
+          signInForm.resetField('password')
           update({ enrollment: { enrollment: result.enrollment, next }, mfa: null })
           await navigate('/login/mfa-setup')
           return
@@ -129,8 +147,10 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
         setAuthorizationRequired(true)
         setFailure({
           tone: 'warning',
-          title: 'Administrator enrollment authorization required',
-          message: 'Enter the one-time authorization sent to your verified company email.',
+          title: grant ? 'Enrollment authorization not accepted' : 'Administrator enrollment authorization required',
+          message: grant
+            ? 'The authorization may have expired, been used or been entered incorrectly. It expires after 5 minutes. If expired, request a new one from your verified operator.'
+            : 'Enter the one-time authorization from your company email within 5 minutes of issue.',
           restart: false,
         })
         return
@@ -221,6 +241,16 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
               error={signInForm.formState.errors.password?.message}
               {...signInForm.register('password')}
             />
+            {!signInReporting && import.meta.env.VITE_DATA_SOURCE === 'api' && !authorizationRequired && (
+              <>
+                {recovering && (
+                  <PasswordField label="Administrator recovery code" appearance="auth" autoComplete="off"
+                    value={recoveryCode} aria-required maxLength={43}
+                    onChange={(event) => setRecoveryCode(event.target.value)} />
+                )}
+                {recovering && <p>Use one saved code to replace your authenticator. You must enroll again before signing in.</p>}
+              </>
+            )}
             {authorizationRequired && (
               <>
                 <PasswordField
@@ -228,14 +258,18 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
                   appearance="auth"
                   placeholder="Enter your one-time authorization"
                   autoComplete="off"
-                  maxLength={43}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  hint="43 characters, case-sensitive"
                   aria-required
                   value={enrollmentAuthorization}
                   onChange={(event) => setEnrollmentAuthorization(event.target.value)}
                 />
                 <button
                   type="button"
-                  className={styles.textButton}
+                  className={styles.cancelSetup}
+                  disabled={busy}
                   onClick={() => {
                     setEnrollmentAuthorization('')
                     setAuthorizationRequired(false)
@@ -261,6 +295,12 @@ export function LoginPage({ signIn, signInReporting, rememberedUserId }: {
               Log In
               <Icon name="arrowRight" size={18} />
             </Button>
+            {!signInReporting && import.meta.env.VITE_DATA_SOURCE === 'api' && !authorizationRequired && (
+                <button type="button" disabled={busy} className={styles.textButton}
+                  onClick={() => { setRecovering(!recovering); setRecoveryCode(''); setFailure(null) }}>
+                  {recovering ? 'Cancel recovery' : 'Use an Administrator recovery code'}
+                </button>
+            )}
           </form>
 
           <p className={styles.secure}>

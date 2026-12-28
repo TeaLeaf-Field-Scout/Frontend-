@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173/login. The root URL opens Login, and the shared foundation remains available at `/home`. Sign-in validates the form locally and reports that the service is unavailable until there is an approved Identity API contract. Production builds use hash routing.
+Copy .env.example to .env.local for API development. Start Identity separately on port 3001 with WEB_APP_ORIGIN=http://localhost:5173 and open http://localhost:5173/login. Use VITE_DATA_SOURCE=api for live development. Use fixtures only in development with synthetic accounts. Production builds use hash routing and require a configured non-loopback service origin.
 
 ## Checks
 
@@ -35,7 +35,7 @@ npm run build -- --mode github-pages
 npm run preview -- --mode github-pages
 ```
 
-Open `http://localhost:4173/Frontend-/` to preview the production artifact. Fixture authentication and the Review and Analytics previews run in Vite development mode. The Pages workflow builds in API mode. Live sign-in depends on an implemented Identity adapter and a reachable service.
+Open `http://localhost:4173/Frontend-/` to preview the production artifact. Fixture authentication and the Review and Analytics previews run in Vite development mode. The Pages workflow builds in API mode. Live sign-in requires a reachable Identity service.
 
 ## Feature integration
 
@@ -52,7 +52,7 @@ requirements and adapter tests. Deployment maintainers supply public origins at 
 
 | Service | Local origin | Variable | Module integration |
 | --- | --- | --- | --- |
-| Identity | http://localhost:3001 | `VITE_IDENTITY_API_URL` | Administration resolves `apiOrigin('identity')` on request. Keep authentication pending until the response, MFA and session contracts are verified. |
+| Identity | http://localhost:3001 | `VITE_IDENTITY_API_URL` | Administration resolves `apiOrigin('identity')` on request. Use the Identity v1 bearer contract and handle the Administrator challenge before opening protected pages. |
 | Capture | http://localhost:3002 | `VITE_CAPTURE_API_URL` | Pass `apiOrigin('capture')` to the Capture adapter after confirming its upload and authorization contracts. |
 | Review | http://localhost:3003 | `VITE_REVIEW_API_URL` | Use `apiOrigin('review')` in Review composition once read and action contracts are approved. Keep preview routes separate. |
 | Cases | http://localhost:3004 | `VITE_CASES_API_URL` | Use `apiOrigin('cases')` in Cases composition with the approved case schemas and role checks. |
@@ -102,3 +102,11 @@ Vite exposes public client settings in the bundle. Never put secrets in `VITE_*`
 Keep `.env.local` private. Override local values with deployed origins before building
 and rebuild after changes. Missing or invalid origins and production loopback
 targets raise a configuration error when requested.
+
+## Identity verification
+
+Use npm run test:e2e -- --workers=1 with Playwright Chromium installed. After npm run build, run node tests/e2e/check-review-preview-production.mjs. Live API browser tests intercept synthetic requests. Do not put a real password, invitation or bearer in test data.
+
+Administrator sign-in requires a password and OTP. Initial setup also requires a separate operator authorization, authenticator confirmation and private recovery code acknowledgement. Administration requires identity.users.manage. Activation is separate from login. The session is held in memory and the API validates protected operations. Review queue and detail grants are independent. The Review and Analytics owner components cannot show live domain data until their respective adapters and caller authorization are available. Cases is awaiting integration. Field Workers use Mobile only.
+
+See the companion identity-service repository, identity.openapi.json and docs/FRONTEND.md for wire fields, consent boundaries and response handling. Treat server-side roles, account status and exact organization pairs as authoritative. Cloud deployment is deferred.
