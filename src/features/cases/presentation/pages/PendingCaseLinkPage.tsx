@@ -167,7 +167,7 @@ export function PendingCaseLinkPage() {
               }}
             />
 
-            <div className={styles.referralGrid}>
+            <div className={sharedStyles.decisionGrid}>
               <Card title="Referral information">
                 <CaseFields
                   items={[
@@ -187,12 +187,18 @@ export function PendingCaseLinkPage() {
 
               <Card title="Create case">
                 <div className={styles.actionContent}>
-                  <p>
-                    Linking this referral creates a Case record for the Disease Expert to review and diagnose.
-                  </p>
+                  <div className={sharedStyles.diseaseBox}>
+                    <span className={sharedStyles.sectionEyebrow}>
+                      Case linkage · {referral.referralId}
+                    </span>
+                    <p className={sharedStyles.note}>
+                      Linking this referral creates a Case record for the Disease Expert to review and diagnose.
+                    </p>
+                  </div>
 
                   <Button
                     fullWidth
+                    icon="link"
                     loading={linkPendingReferral.isPending}
                     loadingLabel="Creating case..."
                     disabled={!canLink || linkPendingReferral.isPending}

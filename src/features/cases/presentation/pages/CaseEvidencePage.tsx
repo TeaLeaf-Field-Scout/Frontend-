@@ -27,6 +27,8 @@ const MAX_ZOOM = 200
 const ZOOM_STEP = 25
 const ROTATION_STEP = 90
 const FULL_ROTATION = 360
+const ACTIVE_DISEASE_STATUS = 'active' as const
+const TRANSFORM_TRANSITION = 'transform 150ms ease'
 
 /**
  * CASE-04: Linked Evidence.
@@ -97,7 +99,7 @@ export function CaseEvidencePage() {
                     options={workspace.diseases.map((disease) => ({
                       value: disease.id,
                       label: disease.name,
-                      disabled: disease.status !== 'active',
+                      disabled: disease.status !== ACTIVE_DISEASE_STATUS,
                     }))}
                     onChange={(event) => setSelectedDiseaseId(event.target.value)}
                   />
@@ -127,7 +129,12 @@ export function CaseEvidencePage() {
                     >
                       Rotate
                     </Button>
-                    <Button variant="ghost" icon="refresh" onClick={resetView}>
+                    <Button
+                      variant="secondary"
+                      icon="refresh"
+                      className={sharedStyles.resetButton}
+                      onClick={resetView}
+                    >
                       Reset
                     </Button>
                     <Toggle
@@ -138,7 +145,7 @@ export function CaseEvidencePage() {
                   </div>
                 </div>
 
-                <div className={sharedStyles.caseGrid}>
+                <div className={sharedStyles.compareGrid}>
                   <Card title="Observation information">
                     <CaseFields
                       items={[
@@ -154,7 +161,7 @@ export function CaseEvidencePage() {
                       style={{
                         transform: `scale(${zoom / DEFAULT_ZOOM}) rotate(${rotation}deg)`,
                         transformOrigin: 'center center',
-                        transition: 'transform 150ms ease',
+                        transition: TRANSFORM_TRANSITION,
                       }}
                     >
                       <Badge tone="warning">Evidence unavailable</Badge>
@@ -171,13 +178,27 @@ export function CaseEvidencePage() {
                   <Card title="Disease catalog comparator">
                     {displayedDisease ? (
                       <div className={styles.diseaseDetails}>
-                        <div className={styles.diseaseHeading}>
-                          <h3>{displayedDisease.name}</h3>
-                          <Badge
-                            tone={displayedDisease.status === 'active' ? 'success' : 'neutral'}
-                          >
-                            {displayedDisease.status}
-                          </Badge>
+                        <div className={sharedStyles.diseaseBox}>
+                          <span className={sharedStyles.sectionEyebrow}>
+                            Catalog reference · {displayedDisease.code}
+                          </span>
+                          <div className={styles.diseaseHeading}>
+                            <h3 className={sharedStyles.diseaseTitle}>
+                              {displayedDisease.name}
+                            </h3>
+                            <Badge
+                              tone={
+                                displayedDisease.status === ACTIVE_DISEASE_STATUS
+                                  ? 'success'
+                                  : 'neutral'
+                              }
+                            >
+                              {displayedDisease.status}
+                            </Badge>
+                          </div>
+                          <p className={styles.summary}>
+                            {displayedDisease.activeRevision.summary}
+                          </p>
                         </div>
 
                         <CaseFields
@@ -195,19 +216,18 @@ export function CaseEvidencePage() {
                           ]}
                         />
 
-                        <h4 className={sharedStyles.subheading}>Clinical summary</h4>
-                        <p className={styles.summary}>{displayedDisease.activeRevision.summary}</p>
-
                         <h4 className={sharedStyles.subheading}>Associated symptoms</h4>
                         {displayedDisease.symptoms.length > 0 ? (
-                          <ul className={styles.symptomList}>
+                          <div className={sharedStyles.symptomGrid}>
                             {displayedDisease.symptoms.map((symptom) => (
-                              <li key={symptom.id}>
+                              <div key={symptom.id} className={sharedStyles.symptomItem}>
                                 <strong>{symptom.name}</strong>
-                                <span>{symptom.description}</span>
-                              </li>
+                                {symptom.description && (
+                                  <p className={sharedStyles.caption}>{symptom.description}</p>
+                                )}
+                              </div>
                             ))}
-                          </ul>
+                          </div>
                         ) : (
                           <p className={sharedStyles.note}>No symptoms listed.</p>
                         )}

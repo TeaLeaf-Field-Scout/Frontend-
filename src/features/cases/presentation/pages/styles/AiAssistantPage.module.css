@@ -1,9 +1,8 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  width: 100%;
-  padding: 24px;
+  gap: 20px;
+  min-width: 0;
 }
 
 .headerActions {
@@ -17,10 +16,12 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  padding: 18px;
-  border: 1px solid var(--tl-border);
+  padding: 16px 18px;
+  border: 1px solid var(--tl-border-subtle, #dce5dd);
+  border-top: 3px solid var(--tl-primary-500, #2e7d32);
   border-radius: 12px;
-  background: var(--tl-surface);
+  background: var(--tl-surface, #ffffff);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
 }
 
 .chatCard {
@@ -31,11 +32,13 @@
 
 .advisoryNotice {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--tl-border);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--tl-primary-500, #2e7d32);
+  border-radius: 8px;
+  background: var(--tl-primary-50, #f1f7f2);
 }
 
 .advisoryNotice p {
@@ -152,10 +155,6 @@
 }
 
 @media (max-width: 700px) {
-  .page {
-    padding: 16px;
-  }
-
   .contextToolbar {
     grid-template-columns: 1fr;
   }

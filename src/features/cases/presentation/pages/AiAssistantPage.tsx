@@ -10,6 +10,7 @@ import {
   PageHeader,
   SelectField,
   TextAreaField,
+  usePageBreadcrumbs,
   useToast,
 } from '@/shared/components'
 
@@ -35,6 +36,7 @@ import {
   useCasesWorkspace,
 } from '../services/queries'
 
+import sharedStyles from '../components/cases.module.css'
 import styles from './styles/AiAssistantPage.module.css'
 
 interface AdvisoryMessage {
@@ -70,6 +72,10 @@ function extractCitationDiseaseId(citation: string): string | undefined {
  * Provides read-only disease guidance with catalog citations and offline fallback.
  */
 export function AiAssistantPage() {
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'AI Assistant' },
+  ])
   const { diseaseId = '' } = useParams()
   const [searchParams] = useSearchParams()
 
@@ -256,12 +262,12 @@ function AiAssistantContent({
           </p>
         </div>
 
-        <div className={styles.messages} aria-live="polite">
+        <div className={sharedStyles.chatStream} aria-live="polite">
           {messages.length === 0 ? (
             <EmptyState
               title="Start an advisory conversation"
               message="Ask a question about tea diseases, symptoms or recommended field management."
-              icon="search"
+              icon="flask"
             />
           ) : (
             messages.map((message) => (
@@ -269,16 +275,12 @@ function AiAssistantContent({
                 key={message.id}
                 className={styles.messageGroup}
               >
-                <article
-                  className={`${styles.message} ${styles.userMessage}`}
-                >
+                <article className={sharedStyles.chatBubbleUser}>
                   <span className={styles.messageAuthor}>You</span>
                   <p>{message.question}</p>
                 </article>
 
-                <article
-                  className={`${styles.message} ${styles.assistantMessage}`}
-                >
+                <article className={sharedStyles.chatBubbleAssistant}>
                   <div className={styles.assistantHeading}>
                     <span className={styles.messageAuthor}>
                       AI Assistant
@@ -301,12 +303,14 @@ function AiAssistantContent({
                         const citationDiseaseId = extractCitationDiseaseId(citation)
 
                         return citationDiseaseId ? (
-                          <CaseIdLink
+                          <div
                             key={`${citation}-${index}`}
-                            to={casesPaths.disease(citationDiseaseId)}
+                            className={sharedStyles.citationCard}
                           >
-                            {citation}
-                          </CaseIdLink>
+                            <CaseIdLink to={casesPaths.disease(citationDiseaseId)}>
+                              {citation}
+                            </CaseIdLink>
+                          </div>
                         ) : (
                           <Badge
                             key={`${citation}-${index}`}

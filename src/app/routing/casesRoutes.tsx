@@ -1,14 +1,15 @@
-
 import type { RouteObject } from 'react-router'
 import { casesPaths } from '@/features/cases'
 import { CasesShell } from './CasesShell'
 import type { RoleNavigation } from './navigation'
+import type { RouteHandle } from './routeHandle'
 
-/** Sidebar navigation for the Disease Expert module. */
+/** Sidebar navigation for the Disease Expert module (CASE-01 through CASE-11). */
 export const casesNavigation: RoleNavigation = {
+  searchPlaceholder: 'Search cases, observations, diseases',
   groups: [
     {
-      label: 'Expert workspace',
+      label: 'Overview',
       items: [
         {
           label: 'Expert Dashboard',
@@ -16,6 +17,11 @@ export const casesNavigation: RoleNavigation = {
           icon: 'home',
           end: true,
         },
+      ],
+    },
+    {
+      label: 'Cases',
+      items: [
         {
           label: 'Assigned Cases',
           to: casesPaths.assigned,
@@ -24,7 +30,7 @@ export const casesNavigation: RoleNavigation = {
         {
           label: 'Pending Case Links',
           to: casesPaths.referrals,
-          icon: 'send',
+          icon: 'link',
         },
         {
           label: 'Disease Catalog',
@@ -32,14 +38,14 @@ export const casesNavigation: RoleNavigation = {
           icon: 'book',
         },
         {
-          label: 'AI Assistant',
-          to: casesPaths.assistant,
-          icon: 'flask',
-        },
-        {
           label: 'Case History',
           to: casesPaths.history,
           icon: 'history',
+        },
+        {
+          label: 'AI Assistant',
+          to: casesPaths.assistant,
+          icon: 'flask',
         },
       ],
     },
@@ -58,6 +64,9 @@ export const casesRoutes: RouteObject[] = [
           const { ExpertDashboardPage } = await import('@/features/cases/pages')
           return { Component: ExpertDashboardPage }
         },
+        handle: {
+          breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'Expert Dashboard' }],
+        } satisfies RouteHandle,
       },
       {
         path: 'assigned',
@@ -65,6 +74,9 @@ export const casesRoutes: RouteObject[] = [
           const { AssignedCasesPage } = await import('@/features/cases/pages')
           return { Component: AssignedCasesPage }
         },
+        handle: {
+          breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'Assigned Cases' }],
+        } satisfies RouteHandle,
       },
       {
         path: 'referrals',
@@ -75,6 +87,9 @@ export const casesRoutes: RouteObject[] = [
               const { PendingCaseLinkPage } = await import('@/features/cases/pages')
               return { Component: PendingCaseLinkPage }
             },
+            handle: {
+              breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'Pending Case Links' }],
+            } satisfies RouteHandle,
           },
           {
             path: ':referralId',
@@ -82,17 +97,25 @@ export const casesRoutes: RouteObject[] = [
               const { PendingCaseLinkPage } = await import('@/features/cases/pages')
               return { Component: PendingCaseLinkPage }
             },
+            handle: {
+              breadcrumbs: [
+                { label: 'Cases', to: casesPaths.dashboard },
+                { label: 'Pending Case Links', to: casesPaths.referrals },
+                { label: 'Link Referral' },
+              ],
+            } satisfies RouteHandle,
           },
         ],
       },
-
-      // Disease Catalog routes
       {
         path: 'catalog',
         lazy: async () => {
           const { DiseaseCatalogPage } = await import('@/features/cases/pages')
           return { Component: DiseaseCatalogPage }
         },
+        handle: {
+          breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'Disease Catalog' }],
+        } satisfies RouteHandle,
       },
       {
         path: 'catalog/:diseaseId',
@@ -100,15 +123,33 @@ export const casesRoutes: RouteObject[] = [
           const { DiseaseDetailPage } = await import('@/features/cases/pages')
           return { Component: DiseaseDetailPage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'Disease Catalog', to: casesPaths.catalog },
+            { label: 'Disease Detail' },
+          ],
+        } satisfies RouteHandle,
       },
-
-      // AI Assistant routes
+      {
+        path: 'history',
+        lazy: async () => {
+          const { CaseHistoryPage } = await import('@/features/cases/pages')
+          return { Component: CaseHistoryPage }
+        },
+        handle: {
+          breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'Case History' }],
+        } satisfies RouteHandle,
+      },
       {
         path: 'assistant',
         lazy: async () => {
           const { AiAssistantPage } = await import('@/features/cases/pages')
           return { Component: AiAssistantPage }
         },
+        handle: {
+          breadcrumbs: [{ label: 'Cases', to: casesPaths.dashboard }, { label: 'AI Assistant' }],
+        } satisfies RouteHandle,
       },
       {
         path: 'assistant/:diseaseId',
@@ -116,24 +157,27 @@ export const casesRoutes: RouteObject[] = [
           const { AiAssistantPage } = await import('@/features/cases/pages')
           return { Component: AiAssistantPage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'AI Assistant', to: casesPaths.assistant },
+            { label: 'Disease Context' },
+          ],
+        } satisfies RouteHandle,
       },
-
-      // Case History route
-      {
-        path: 'history',
-        lazy: async () => {
-          const { CaseHistoryPage } = await import('@/features/cases/pages')
-          return { Component: CaseHistoryPage }
-        },
-      },
-
-      // Dynamic Case routes
       {
         path: ':caseId',
         lazy: async () => {
           const { CaseDetailPage } = await import('@/features/cases/pages')
           return { Component: CaseDetailPage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'Assigned Cases', to: casesPaths.assigned },
+            { label: 'Case Detail' },
+          ],
+        } satisfies RouteHandle,
       },
       {
         path: ':caseId/evidence',
@@ -141,6 +185,13 @@ export const casesRoutes: RouteObject[] = [
           const { CaseEvidencePage } = await import('@/features/cases/pages')
           return { Component: CaseEvidencePage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'Assigned Cases', to: casesPaths.assigned },
+            { label: 'Linked Evidence' },
+          ],
+        } satisfies RouteHandle,
       },
       {
         path: ':caseId/diagnose',
@@ -148,6 +199,13 @@ export const casesRoutes: RouteObject[] = [
           const { RecordDiagnosisPage } = await import('@/features/cases/pages')
           return { Component: RecordDiagnosisPage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'Assigned Cases', to: casesPaths.assigned },
+            { label: 'Record Diagnosis' },
+          ],
+        } satisfies RouteHandle,
       },
       {
         path: ':caseId/diagnose/confirm',
@@ -155,6 +213,13 @@ export const casesRoutes: RouteObject[] = [
           const { ConfirmDiagnosisPage } = await import('@/features/cases/pages')
           return { Component: ConfirmDiagnosisPage }
         },
+        handle: {
+          breadcrumbs: [
+            { label: 'Cases', to: casesPaths.dashboard },
+            { label: 'Assigned Cases', to: casesPaths.assigned },
+            { label: 'Confirm Diagnosis' },
+          ],
+        } satisfies RouteHandle,
       },
     ],
   },

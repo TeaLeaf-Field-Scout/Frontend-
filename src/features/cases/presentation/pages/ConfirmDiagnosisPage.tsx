@@ -13,6 +13,9 @@ import { useCaseRecord, useCasesWorkspace } from '../services/queries'
 import sharedStyles from '../components/cases.module.css'
 import styles from './styles/ConfirmDiagnosisPage.module.css'
 
+const NOT_SPECIFIED_LABEL = 'Not specified'
+const NO_NOTES_LABEL = 'No notes'
+
 /**
  * CASE-06: Confirm Diagnosis.
  * Displays the recorded diagnosis summary, pinned catalog version, and follow-up plan.
@@ -73,94 +76,104 @@ export function ConfirmDiagnosisPage() {
                 ) ?? []
 
               return (
-                <div className={sharedStyles.stack}>
-                  <Card title="Case status">
-                    <CaseFields
-                      items={[
-                        { label: 'Case ID', value: caseRecord.id },
-                        {
-                          label: 'Case status',
-                          value: <CaseStatusBadge status={caseRecord.status} />,
-                        },
-                        { label: 'Diagnosis ID', value: diagnosis.id },
-                      ]}
-                    />
-                  </Card>
-
-                  <Card title="Confirmed diagnosis">
-                    <div className={styles.diagnosisHeading}>
-                      <div>
-                        <h3>{disease?.name ?? diagnosis.diseaseId}</h3>
-                        <p>Disease revision: {diagnosis.diseaseRevisionId}</p>
-                      </div>
-                      <SeverityBadge severity={diagnosis.severity} />
-                    </div>
-
-                    <CaseFields
-                      items={[
-                        { label: 'Catalog version', value: `v${diagnosis.catalogVersion}` },
-                        { label: 'Recorded by', value: diagnosis.recordedBy },
-                        {
-                          label: 'Recorded at',
-                          value: formatCaseDateTime(diagnosis.recordedAt),
-                        },
-                      ]}
-                    />
-
-                    <div className={styles.detail}>
-                      <h3>Confirmed symptoms</h3>
-                      {diagnosis.confirmedSymptomIds.length > 0 ? (
-                        <ul>
-                          {diagnosis.confirmedSymptomIds.map((id) => {
-                            const symptom = confirmedSymptoms.find(
-                              (item) => item.id === id,
-                            )
-                            return <li key={id}>{symptom?.name ?? id}</li>
-                          })}
-                        </ul>
-                      ) : (
-                        <p>No symptoms were selected.</p>
-                      )}
-                    </div>
-
-                    <div className={styles.detail}>
-                      <h3>Clinical findings</h3>
-                      <p>{diagnosis.clinicalFindings}</p>
-                    </div>
-
-                    <div className={styles.detail}>
-                      <h3>Recommended action</h3>
-                      <p>{diagnosis.recommendedAction}</p>
-                    </div>
-                  </Card>
-
-                  {caseRecord.followUpPlan && (
-                    <Card title="Follow-up plan">
+                <div className={sharedStyles.decisionGrid}>
+                  <div className={sharedStyles.stack}>
+                    <Card title="Case status">
                       <CaseFields
                         items={[
-                          { label: 'Priority', value: caseRecord.followUpPlan.priority },
+                          { label: 'Case ID', value: caseRecord.id },
                           {
-                            label: 'Due date',
-                            value: caseRecord.followUpPlan.dueDate
-                              ? formatCaseDateTime(caseRecord.followUpPlan.dueDate)
-                              : 'Not specified',
+                            label: 'Case status',
+                            value: <CaseStatusBadge status={caseRecord.status} />,
+                          },
+                          { label: 'Diagnosis ID', value: diagnosis.id },
+                        ]}
+                      />
+                    </Card>
+
+                    <div className={sharedStyles.actionsInline}>
+                      <ButtonLink to={casesPaths.case(caseRecord.id)}>
+                        View Case details
+                      </ButtonLink>
+                      <ButtonLink variant="secondary" to={casesPaths.dashboard}>
+                        Return to Cases
+                      </ButtonLink>
+                    </div>
+                  </div>
+
+                  <div className={sharedStyles.stack}>
+                    <Card title="Confirmed diagnosis">
+                      <div
+                        className={`${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`}
+                      >
+                        <span className={sharedStyles.sectionEyebrow}>
+                          Official diagnosis · {diagnosis.diseaseRevisionId}
+                        </span>
+                        <div className={styles.diagnosisHeading}>
+                          <h3 className={sharedStyles.diseaseTitle}>
+                            {disease?.name ?? diagnosis.diseaseId}
+                          </h3>
+                          <SeverityBadge severity={diagnosis.severity} />
+                        </div>
+                      </div>
+
+                      <CaseFields
+                        items={[
+                          { label: 'Catalog version', value: `v${diagnosis.catalogVersion}` },
+                          { label: 'Recorded by', value: diagnosis.recordedBy },
+                          {
+                            label: 'Recorded at',
+                            value: formatCaseDateTime(diagnosis.recordedAt),
                           },
                         ]}
                       />
+
                       <div className={styles.detail}>
-                        <h3>Notes</h3>
-                        <p>{caseRecord.followUpPlan.notes ?? 'No notes'}</p>
+                        <h3>Confirmed symptoms</h3>
+                        {diagnosis.confirmedSymptomIds.length > 0 ? (
+                          <ul>
+                            {diagnosis.confirmedSymptomIds.map((id) => {
+                              const symptom = confirmedSymptoms.find(
+                                (item) => item.id === id,
+                              )
+                              return <li key={id}>{symptom?.name ?? id}</li>
+                            })}
+                          </ul>
+                        ) : (
+                          <p>No symptoms were selected.</p>
+                        )}
+                      </div>
+
+                      <div className={styles.detail}>
+                        <h3>Clinical findings</h3>
+                        <p>{diagnosis.clinicalFindings}</p>
+                      </div>
+
+                      <div className={styles.detail}>
+                        <h3>Recommended action</h3>
+                        <p>{diagnosis.recommendedAction}</p>
                       </div>
                     </Card>
-                  )}
 
-                  <div className={styles.actions}>
-                    <ButtonLink to={casesPaths.case(caseRecord.id)}>
-                      View Case details
-                    </ButtonLink>
-                    <ButtonLink variant="secondary" to={casesPaths.dashboard}>
-                      Return to Cases
-                    </ButtonLink>
+                    {caseRecord.followUpPlan && (
+                      <Card title="Follow-up plan">
+                        <CaseFields
+                          items={[
+                            { label: 'Priority', value: caseRecord.followUpPlan.priority },
+                            {
+                              label: 'Due date',
+                              value: caseRecord.followUpPlan.dueDate
+                                ? formatCaseDateTime(caseRecord.followUpPlan.dueDate)
+                                : NOT_SPECIFIED_LABEL,
+                            },
+                          ]}
+                        />
+                        <div className={styles.detail}>
+                          <h3>Notes</h3>
+                          <p>{caseRecord.followUpPlan.notes ?? NO_NOTES_LABEL}</p>
+                        </div>
+                      </Card>
+                    )}
                   </div>
                 </div>
               )

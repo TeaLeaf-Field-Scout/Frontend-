@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 
 import {
   Badge,
@@ -41,6 +41,7 @@ import {
 
 import {
   CaseFields,
+  CaseIdLink,
 } from '../components/parts'
 
 import {
@@ -49,7 +50,12 @@ import {
   useCasesWorkspace,
 } from '../services/queries'
 
+import sharedStyles from '../components/cases.module.css'
 import styles from './styles/DiseaseDetailPage.module.css'
+
+const ACTIVE_DISEASE_STATUS = 'active' as const
+const NOT_SPECIFIED_LABEL = 'Not specified'
+const NOT_RECORDED_LABEL = 'Not recorded'
 
 /**
  * CASE-08: Disease Detail.
@@ -84,6 +90,7 @@ export function DiseaseDetailPage() {
   )
 }
 
+/** Renders clinical profile, symptoms, linked cases, and edit/deactivate modals for a disease. */
 function DiseaseDetailContent({
   disease,
   workspace,
@@ -171,7 +178,7 @@ function DiseaseDetailContent({
   }
 
   return (
-    <main className={styles.page}>
+    <main className={sharedStyles.page}>
       <PageHeader
         title={disease.name}
         subtitle={`Disease Catalog · ${disease.code}`}
@@ -180,16 +187,17 @@ function DiseaseDetailContent({
           label: 'Disease Catalog',
         }}
         actions={
-          <div className={styles.headerActions}>
+          <div className={sharedStyles.actionsInline}>
             <CatalogStatusBadge status={disease.status} />
 
-            <Button variant="secondary" onClick={openEditDraft}>
+            <Button variant="secondary" icon="edit" onClick={openEditDraft}>
               Edit Draft
             </Button>
 
-            {disease.status === 'active' && (
+            {disease.status === ACTIVE_DISEASE_STATUS && (
               <Button
                 variant="destructive"
+                icon="archive"
                 onClick={() => {
                   setDeactivateError('')
                   setDeactivateOpen(true)
@@ -202,64 +210,74 @@ function DiseaseDetailContent({
         }
       />
 
-      <div className={styles.contentGrid}>
-        <Card title="Clinical Profile">
-          <CaseFields
-            items={[
-              { label: 'Disease ID', value: disease.id },
-              { label: 'Code', value: disease.code },
-              {
-                label: 'Version',
-                value: disease.activeRevision.versionNumber,
-              },
-              {
-                label: 'Revision',
-                value: disease.activeRevision.revisionId,
-              },
-              {
-                label: 'Updated',
-                value: formatCaseDateTime(
-                  disease.activeRevision.updatedAt,
-                ),
-              },
-            ]}
-          />
+      <div className={sharedStyles.splitWideLeft}>
+        <div className={sharedStyles.stack}>
+          <Card title="Clinical Profile">
+            <div className={sharedStyles.stack}>
+              <div className={sharedStyles.diseaseBox}>
+                <span className={sharedStyles.sectionEyebrow}>
+                  {disease.code} · Revision {disease.activeRevision.revisionId}
+                </span>
+                <p className={sharedStyles.note}>
+                  {disease.activeRevision.summary}
+                </p>
+              </div>
 
-          {disease.draftRevision && (
-            <Badge tone="warning">Draft revision available</Badge>
-          )}
+              <CaseFields
+                items={[
+                  { label: 'Disease ID', value: disease.id },
+                  { label: 'Code', value: disease.code },
+                  {
+                    label: 'Version',
+                    value: disease.activeRevision.versionNumber,
+                  },
+                  {
+                    label: 'Revision',
+                    value: disease.activeRevision.revisionId,
+                  },
+                  {
+                    label: 'Updated',
+                    value: formatCaseDateTime(
+                      disease.activeRevision.updatedAt,
+                    ),
+                  },
+                ]}
+              />
 
-          <div className={styles.summary}>
-            <h3>Clinical summary</h3>
-            <p>{disease.activeRevision.summary}</p>
-          </div>
-        </Card>
+              {disease.draftRevision && (
+                <div>
+                  <Badge tone="warning">Draft revision available</Badge>
+                </div>
+              )}
+            </div>
+          </Card>
 
-        <Card title="Symptoms">
-          <DataTable<DiseaseSymptom>
-            caption="Disease symptoms"
-            rows={disease.activeRevision.symptoms}
-            rowKey={(row) => row.id}
-            empty="No symptoms are recorded for this disease."
-            columns={[
-              {
-                id: 'id',
-                header: 'Symptom ID',
-                cell: (row) => row.id,
-              },
-              {
-                id: 'name',
-                header: 'Symptom',
-                cell: (row) => row.name,
-              },
-              {
-                id: 'description',
-                header: 'Description',
-                cell: (row) => row.description ?? 'Not specified',
-              },
-            ]}
-          />
-        </Card>
+          <Card title="Symptoms">
+            <DataTable<DiseaseSymptom>
+              caption="Disease symptoms"
+              rows={disease.activeRevision.symptoms}
+              rowKey={(row) => row.id}
+              empty="No symptoms are recorded for this disease."
+              columns={[
+                {
+                  id: 'id',
+                  header: 'Symptom ID',
+                  cell: (row) => row.id,
+                },
+                {
+                  id: 'name',
+                  header: 'Symptom',
+                  cell: (row) => row.name,
+                },
+                {
+                  id: 'description',
+                  header: 'Description',
+                  cell: (row) => row.description ?? NOT_SPECIFIED_LABEL,
+                },
+              ]}
+            />
+          </Card>
+        </div>
 
         <Card title="Linked Cases">
           <DataTable
@@ -272,9 +290,9 @@ function DiseaseDetailContent({
                 id: 'case',
                 header: 'Case ID',
                 cell: (row) => (
-                  <Link to={casesPaths.case(row.id)}>
+                  <CaseIdLink to={casesPaths.case(row.id)}>
                     {row.id}
-                  </Link>
+                  </CaseIdLink>
                 ),
               },
               {
@@ -286,7 +304,7 @@ function DiseaseDetailContent({
                 id: 'severity',
                 header: 'Severity',
                 cell: (row) => (
-                  row.diagnosis?.severity ?? 'Not recorded'
+                  row.diagnosis?.severity ?? NOT_RECORDED_LABEL
                 ),
               },
               {

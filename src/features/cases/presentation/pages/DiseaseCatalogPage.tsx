@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 
 import {
   Badge,
   Button,
+  Card,
   DataTable,
   FilterSelect,
   Modal,
@@ -12,7 +12,9 @@ import {
   Tabs,
   TextAreaField,
   TextField,
+  usePageBreadcrumbs,
 } from '@/shared/components'
+import { useTableSort } from '@/shared/hooks'
 
 import { newIdempotencyKey } from '@/shared/api'
 
@@ -41,22 +43,33 @@ import {
   CatalogStatusBadge,
   CasesQueryBoundary,
 } from '../components/badges'
+import {
+  resolveDiseaseMetadata,
+  type DiseaseCategory,
+} from '../components/diseaseMetadata'
+import { CaseIdLink } from '../components/parts'
 
 import {
   useCasesActions,
   useCasesWorkspace,
 } from '../services/queries'
 
+import sharedStyles from '../components/cases.module.css'
 import styles from './styles/DiseaseCatalogPage.module.css'
 
 type CatalogTab = 'diseases' | 'symptoms' | 'versions'
 type DiseaseFilter = 'all' | 'active' | 'draft' | 'inactive'
+type CategoryFilter = 'all' | DiseaseCategory
 
 interface SymptomRow extends DiseaseSymptom {
   diseaseNames: string[]
 }
 
 const DEFAULT_FILTER = 'all' as const
+const INITIAL_TAB: CatalogTab = 'diseases'
+const SEARCH_WIDTH = 420
+const DRAFT_VERSION_STATUS = 'Draft' as const
+const ALGAL_CATEGORY: DiseaseCategory = 'Algal'
 
 const CATALOG_TABS = [
   { id: 'diseases', label: 'Diseases' },
@@ -71,11 +84,23 @@ const DISEASE_FILTERS = [
   { value: 'inactive', label: 'Inactive' },
 ] as const
 
+const CATEGORY_FILTERS = [
+  { value: DEFAULT_FILTER, label: 'All categories' },
+  { value: 'Fungal', label: 'Fungal' },
+  { value: 'Algal', label: 'Algal' },
+  { value: 'Bacterial', label: 'Bacterial' },
+  { value: 'Nutrient', label: 'Nutrient' },
+] as const
+
 /**
  * CASE-07: Disease Catalog.
  * Provides disease search, symptom and version views, and catalog draft publishing.
  */
 export function DiseaseCatalogPage() {
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Disease Catalog' },
+  ])
   const workspaceQuery = useCasesWorkspace()
 
   return (
@@ -92,9 +117,10 @@ function DiseaseCatalogContent({
 }) {
   const actions = useCasesActions()
 
-  const [activeTab, setActiveTab] = useState<CatalogTab>('diseases')
+  const [activeTab, setActiveTab] = useState<CatalogTab>(INITIAL_TAB)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<DiseaseFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<DiseaseFilter>(DEFAULT_FILTER)
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>(DEFAULT_FILTER)
 
   const [draftOpen, setDraftOpen] = useState(false)
   const [draftDiseaseId, setDraftDiseaseId] = useState('')
@@ -114,7 +140,7 @@ function DiseaseCatalogContent({
   )
 
   const draftVersion = workspace.catalogVersions.find(
-    (version) => version.status === 'Draft',
+    (version) => version.status === DRAFT_VERSION_STATUS,
   )
 
   const canPublish = canPublishCatalogDraft(
@@ -126,18 +152,34 @@ function DiseaseCatalogContent({
     const query = search.trim().toLowerCase()
 
     return workspace.diseases.filter((disease) => {
+      const meta = resolveDiseaseMetadata(disease)
+
       const matchesSearch =
         !query ||
         disease.name.toLowerCase().includes(query) ||
         disease.code.toLowerCase().includes(query) ||
-        disease.id.toLowerCase().includes(query)
+        disease.id.toLowerCase().includes(query) ||
+        meta.pathogen.toLowerCase().includes(query)
 
       const matchesStatus =
-        statusFilter === 'all' || disease.status === statusFilter
+        statusFilter === DEFAULT_FILTER || disease.status === statusFilter
 
-      return matchesSearch && matchesStatus
+      const matchesCategory =
+        categoryFilter === DEFAULT_FILTER || meta.category === categoryFilter
+
+      return matchesSearch && matchesStatus && matchesCategory
     })
-  }, [workspace.diseases, search, statusFilter])
+  }, [workspace.diseases, search, statusFilter, categoryFilter])
+
+  const diseaseTable = useTableSort(filteredDiseases, {
+    disease: (row) => row.name,
+    pathogen: (row) => resolveDiseaseMetadata(row).pathogen,
+    category: (row) => resolveDiseaseMetadata(row).category,
+    symptoms: (row) => String(row.symptoms.length).padStart(2, '0'),
+    version: (row) =>
+      String(row.draftRevision?.versionNumber ?? row.activeRevision.versionNumber).padStart(2, '0'),
+    status: (row) => row.status,
+  })
 
   const symptomRows = useMemo(() => {
     const unique = new Map<string, SymptomRow>()
@@ -254,7 +296,7 @@ function DiseaseCatalogContent({
         subtitle="Manage disease information, clinical symptoms and catalog versions."
         actions={
           <div className={styles.headerActions}>
-            <Button variant="secondary" onClick={() => openDraft()}>
+            <Button variant="secondary" icon="plus" onClick={() => openDraft()}>
               New Draft
             </Button>
 
@@ -288,67 +330,125 @@ function DiseaseCatalogContent({
           id="disease-catalog-panel-diseases"
           aria-labelledby="disease-catalog-tab-diseases"
         >
-          <div className={styles.toolbar}>
-            <SearchInput
-              label="Search diseases"
-              placeholder="Search by disease name or code..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+          <Card>
+            <div className={sharedStyles.filterBar}>
+              <SearchInput
+                label="Search diseases"
+                placeholder="Search by disease name or code..."
+                width={SEARCH_WIDTH}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
 
-            <FilterSelect
-              label="Status"
-              value={statusFilter}
-              options={DISEASE_FILTERS}
-              onChange={setStatusFilter}
-            />
-          </div>
+              <FilterSelect<CategoryFilter>
+                label="Category"
+                value={categoryFilter}
+                options={CATEGORY_FILTERS}
+                onChange={setCategoryFilter}
+              />
 
-          <DataTable
-            caption="Disease catalog"
-            rows={filteredDiseases}
-            rowKey={(row) => row.id}
-            empty="No diseases match the selected filters."
-            columns={[
-              {
-                id: 'disease',
-                header: 'Disease',
-                cell: (row) => (
-                  <Link to={casesPaths.disease(row.id)}>
-                    {row.name}
-                  </Link>
-                ),
-              },
-              {
-                id: 'code',
-                header: 'Code',
-                cell: (row) => row.code,
-              },
-              {
-                id: 'version',
-                header: 'Version',
-                cell: (row) =>
-                  `v${row.draftRevision?.versionNumber ?? row.activeRevision.versionNumber}`,
-              },
-              {
-                id: 'status',
-                header: 'Status',
-                cell: (row) => <CatalogStatusBadge status={row.status} />,
-              },
-              {
-                id: 'actions',
-                header: 'Actions',
-                cell: (row) => (
-                  <Button
-                    variant="secondary"
-                    onClick={() => openDraft(row)}
-                  >
-                    Edit
-                  </Button>
-                ),
-              },
-            ]}
-          />
+              <FilterSelect
+                label="Status"
+                value={statusFilter}
+                options={DISEASE_FILTERS}
+                onChange={setStatusFilter}
+              />
+
+              <Button
+                variant="ghost"
+                icon="refresh"
+                className={sharedStyles.resetButton}
+                disabled={
+                  search === '' &&
+                  statusFilter === DEFAULT_FILTER &&
+                  categoryFilter === DEFAULT_FILTER
+                }
+                onClick={() => {
+                  setSearch('')
+                  setStatusFilter(DEFAULT_FILTER)
+                  setCategoryFilter(DEFAULT_FILTER)
+                }}
+              >
+                Reset filters
+              </Button>
+            </div>
+
+            <DataTable
+              caption="Disease catalog"
+              rows={diseaseTable.rows}
+              rowKey={(row) => row.id}
+              sort={diseaseTable.sort}
+              onSort={diseaseTable.onSort}
+              empty="No diseases match the selected filters."
+              columns={[
+                {
+                  id: 'disease',
+                  header: 'Disease',
+                  sortable: true,
+                  cell: (row) => (
+                    <span>
+                      <CaseIdLink to={casesPaths.disease(row.id)}>
+                        {row.name}
+                      </CaseIdLink>
+                      <span className={sharedStyles.attentionDetail}>{row.code}</span>
+                    </span>
+                  ),
+                },
+                {
+                  id: 'pathogen',
+                  header: 'Pathogen',
+                  sortable: true,
+                  cell: (row) => <em>{resolveDiseaseMetadata(row).pathogen}</em>,
+                },
+                {
+                  id: 'category',
+                  header: 'Category',
+                  sortable: true,
+                  cell: (row) => {
+                    const category = resolveDiseaseMetadata(row).category
+                    return (
+                      <Badge tone={category === ALGAL_CATEGORY ? 'teal' : 'neutral'}>
+                        {category}
+                      </Badge>
+                    )
+                  },
+                },
+                {
+                  id: 'symptoms',
+                  header: 'Symptoms',
+                  sortable: true,
+                  cell: (row) => row.symptoms.length,
+                },
+                {
+                  id: 'version',
+                  header: 'Version',
+                  sortable: true,
+                  cell: (row) =>
+                    `v${row.draftRevision?.versionNumber ?? row.activeRevision.versionNumber}`,
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  sortable: true,
+                  cell: (row) => <CatalogStatusBadge status={row.status} />,
+                },
+                {
+                  id: 'actions',
+                  header: 'Action',
+                  align: 'end',
+                  cell: (row) => (
+                    <Button
+                      variant="ghost"
+                      icon="edit"
+                      onClick={() => openDraft(row)}
+                    >
+                      Edit
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </Card>
         </section>
       )}
 
@@ -359,43 +459,45 @@ function DiseaseCatalogContent({
           id="disease-catalog-panel-symptoms"
           aria-labelledby="disease-catalog-tab-symptoms"
         >
-          <div className={styles.toolbar}>
-            <SearchInput
-              label="Search symptoms"
-              placeholder="Search symptoms..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <Card>
+            <div className={styles.toolbar}>
+              <SearchInput
+                label="Search symptoms"
+                placeholder="Search symptoms..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
 
-          <DataTable
-            caption="Catalog symptoms"
-            rows={symptomRows}
-            rowKey={(row) => row.id}
-            empty="No symptoms match your search."
-            columns={[
-              {
-                id: 'id',
-                header: 'Symptom ID',
-                cell: (row) => row.id,
-              },
-              {
-                id: 'name',
-                header: 'Symptom',
-                cell: (row) => row.name,
-              },
-              {
-                id: 'description',
-                header: 'Description',
-                cell: (row) => row.description ?? 'Not specified',
-              },
-              {
-                id: 'diseases',
-                header: 'Associated diseases',
-                cell: (row) => row.diseaseNames.join(', '),
-              },
-            ]}
-          />
+            <DataTable
+              caption="Catalog symptoms"
+              rows={symptomRows}
+              rowKey={(row) => row.id}
+              empty="No symptoms match your search."
+              columns={[
+                {
+                  id: 'id',
+                  header: 'Symptom ID',
+                  cell: (row) => row.id,
+                },
+                {
+                  id: 'name',
+                  header: 'Symptom',
+                  cell: (row) => row.name,
+                },
+                {
+                  id: 'description',
+                  header: 'Description',
+                  cell: (row) => row.description ?? 'Not specified',
+                },
+                {
+                  id: 'diseases',
+                  header: 'Associated diseases',
+                  cell: (row) => row.diseaseNames.join(', '),
+                },
+              ]}
+            />
+          </Card>
         </section>
       )}
 
@@ -406,28 +508,29 @@ function DiseaseCatalogContent({
           id="disease-catalog-panel-versions"
           aria-labelledby="disease-catalog-tab-versions"
         >
-          <DataTable<CatalogVersionSummary>
-            caption="Catalog versions"
-            rows={workspace.catalogVersions}
-            rowKey={(row) => row.id}
-            empty="No catalog versions are available."
-            columns={[
-              {
-                id: 'version',
-                header: 'Version',
-                cell: (row) => `v${row.versionNumber}`,
-              },
-              {
-                id: 'status',
-                header: 'Status',
-                cell: (row) => (
-                  <Badge
-                    tone={
-                      row.status === 'Draft'
-                        ? 'warning'
-                        : row.status === 'Published'
-                          ? 'success'
-                          : 'info'
+          <Card>
+            <DataTable<CatalogVersionSummary>
+              caption="Catalog versions"
+              rows={workspace.catalogVersions}
+              rowKey={(row) => row.id}
+              empty="No catalog versions are available."
+              columns={[
+                {
+                  id: 'version',
+                  header: 'Version',
+                  cell: (row) => `v${row.versionNumber}`,
+                },
+                {
+                  id: 'status',
+                  header: 'Status',
+                  cell: (row) => (
+                    <Badge
+                      tone={
+                        row.status === 'Draft'
+                          ? 'warning'
+                          : row.status === 'Published'
+                            ? 'success'
+                            : 'info'
                     }
                   >
                     {row.status}
@@ -449,6 +552,7 @@ function DiseaseCatalogContent({
               },
             ]}
           />
+          </Card>
         </section>
       )}
 

@@ -156,8 +156,11 @@ describe('ExpertDashboardPage', () => {
     ).toBeDefined()
 
     expect(screen.getByText('Total cases')).toBeDefined()
-    expect(screen.getByText('Awaiting diagnosis')).toBeDefined()
+    expect(screen.getAllByText('Awaiting diagnosis')).toHaveLength(2)
     expect(screen.getAllByText('Pending case links')).toHaveLength(2)
+    expect(screen.getByText('Case status distribution')).toBeDefined()
+    expect(screen.getByText('Needs your attention')).toBeDefined()
+    expect(screen.getByText('Awaiting your diagnosis')).toBeDefined()
     expect(screen.getByText('5')).toBeDefined()
   })
 
