@@ -1,7 +1,7 @@
 import { formatDateTime } from '@/shared/utilities/format'
 import {
   parseAssignmentTimestamp, scopedAssignmentRecords,
-  type AssignmentListFixture, type AssignmentListRecord,
+  type AssignmentListFixture, type AssignmentListRecord, type AssignmentStatus,
 } from './assignmentListModel'
 
 export interface TaskRequirementSummary {
@@ -10,13 +10,30 @@ export interface TaskRequirementSummary {
   completionNotes?: string | null
 }
 
+export interface AssignmentActivityRecord {
+  id: string
+  assignmentId: string
+  divisionId: string
+  estateId: string
+  worker?: { id: string; name?: string | null } | null
+  activity: 'created' | 'updated' | 'assigned' | 'cancelled' | 'completed'
+  status: AssignmentStatus
+  occurredAt?: string | null
+  note?: string | null
+}
+
 export interface AssignmentReadRecord extends AssignmentListRecord {
   kind?: 'full' | 'summary'
   priority?: string | null
   instructions?: string | null
   createdAt?: string | null
+  updatedAt?: string | null
+  cancelledAt?: string | null
   acceptedAt?: string | null
   submittedAt?: string | null
+  version?: number
+  observationIds?: readonly string[] | null
+  quarantineId?: string | null
   taskCategoryId?: string | null
   taskRequirements?: TaskRequirementSummary | null
   inspectionRequirements?: readonly { section: string; fields: string }[] | null
@@ -26,6 +43,7 @@ export interface AssignmentReadRecord extends AssignmentListRecord {
 
 export interface AssignmentReadFixture extends AssignmentListFixture {
   assignments: readonly AssignmentReadRecord[]
+  historyEntries?: readonly AssignmentActivityRecord[]
 }
 
 export const notRecorded = 'Not recorded'
@@ -58,16 +76,68 @@ export function assignmentDetails(fixture: AssignmentReadFixture, assignmentId: 
   }
 }
 
-export function assignmentHistory(fixture: AssignmentReadFixture) {
-  return [...scopedAssignmentIdentityIndex(fixture).values()]
-    .filter((row): row is AssignmentReadRecord => row?.status === 'completed')
-    .map((record) => ({ record, completedAt: parseAssignmentTimestamp(record.completedAt) }))
-    .sort((a, b) => {
-      if (a.completedAt === b.completedAt) return 0
-      if (a.completedAt === null) return 1
-      if (b.completedAt === null) return -1
-      return b.completedAt - a.completedAt
+export interface AssignmentHistoryRow {
+  rowKey: string
+  record: AssignmentReadRecord
+  activity: 'created' | 'updated' | 'assigned' | 'cancelled' | 'completed'
+  timestamp: number | null
+  dateLabel?: string
+}
+
+const HISTORY_ACTIVITY_LABEL: Record<AssignmentHistoryRow['activity'], string> = {
+  created: 'Assignment created',
+  updated: 'Assignment updated',
+  assigned: 'Assignment allocated',
+  cancelled: 'Assignment cancelled',
+  completed: 'Assignment completed',
+}
+
+export function assignmentHistoryActivityLabel(activity: AssignmentHistoryRow['activity']): string {
+  return HISTORY_ACTIVITY_LABEL[activity]
+}
+
+export function assignmentHistory(fixture: AssignmentReadFixture): AssignmentHistoryRow[] {
+  const index = scopedAssignmentIdentityIndex(fixture)
+  const completedRows: AssignmentHistoryRow[] = [...index.values()]
+    .filter((row): row is AssignmentReadRecord => row?.status === 'completed' || row?.status === 'cancelled')
+    .filter((row) => row.status === 'completed' || Boolean(row.cancelledAt))
+    .map((record) => {
+      const activity = record.status === 'cancelled' ? 'cancelled' : 'completed'
+      const rawDate = record.status === 'cancelled' ? record.cancelledAt : record.completedAt
+      return {
+        rowKey: `record:${record.id}:${activity}`,
+        record,
+        activity,
+        completedAt: parseAssignmentTimestamp(record.completedAt),
+        timestamp: parseAssignmentTimestamp(rawDate),
+      }
     })
+
+  const recordedEntries = (fixture.historyEntries ?? []).flatMap((entry): AssignmentHistoryRow[] => {
+    const record = index.get(entry.assignmentId)
+    if (!record) return []
+    if (
+      (entry.activity === 'cancelled' && record.status === 'cancelled' && record.cancelledAt === entry.occurredAt) ||
+      (entry.activity === 'completed' && record.status === 'completed' && record.completedAt === entry.occurredAt)
+    ) {
+      return []
+    }
+    return [
+      {
+        rowKey: `entry:${entry.id}`,
+        record: entry.worker !== undefined ? { ...record, worker: entry.worker } : record,
+        activity: entry.activity,
+        timestamp: parseAssignmentTimestamp(entry.occurredAt),
+      },
+    ]
+  })
+
+  return [...recordedEntries, ...completedRows].sort((a, b) => {
+    if (a.timestamp === b.timestamp) return 0
+    if (a.timestamp === null) return 1
+    if (b.timestamp === null) return -1
+    return b.timestamp - a.timestamp
+  })
 }
 
 export function recordedWorker({ worker }: AssignmentReadRecord): string {

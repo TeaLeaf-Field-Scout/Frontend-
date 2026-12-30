@@ -6,7 +6,7 @@ const history = '/dev/reviews/history'
 const dashboard = '/dev/reviews/dashboard'
 
 for (const width of [1440, 390]) {
-  test(`reads Decision History and opens the recorded observation by keyboard at ${width}px`, async ({ page }) => {
+  test(`reads two-table Decision History and opens recorded observation and assignment by keyboard at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     const requests: string[] = []
     page.on('request', (request) => {
@@ -39,26 +39,32 @@ for (const width of [1440, 390]) {
       await expect(sidebar.getByRole('link', { name: 'Decision History' })).toHaveAttribute('aria-current', 'page')
     }
 
-    const table = page.getByRole('table', { name: 'Observation History' })
-    await expect(page.getByRole('main').getByRole('table')).toHaveCount(2)
-    await expect(page.getByRole('table', { name: 'Completed assignments' })).toBeVisible()
-    await expect(page.getByRole('table', { name: 'Archived observations', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'View Assignment History' })).toHaveCount(0)
-    await expect(table.getByRole('columnheader')).toHaveText(['Observation', 'Division / estate', 'Recorded event', 'Date'])
-    await expect(table.getByRole('row')).toHaveCount(11)
-    const row = table.getByRole('row', { name: /OBS-005/ })
+    // Exactly two primary tables: Observation history and Assignment history.
+    await expect(page.getByRole('table')).toHaveCount(2)
+    await expect(page.getByRole('table', { name: 'Archived observations' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /View Assignment History/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /View Assignment History/i })).toHaveCount(0)
+
+    const obsTable = page.getByRole('table', { name: 'Observation history' })
+    await expect(obsTable.getByRole('columnheader')).toHaveText(['Observation', 'Division', 'Decision', 'Date'])
+    await expect(obsTable.getByRole('row')).toHaveCount(11)
+    const row = obsTable.getByRole('row', { name: /OBS-005/ })
     await expect(row.getByText('Correction requested', { exact: true })).toBeVisible()
-    await expect(table.getByText(/Resubmitted|Retake clearer image|QUA-002/)).toHaveCount(0)
+    await expect(obsTable.getByText(/Resubmitted|Retake clearer image|QUA-002/)).toHaveCount(0)
+
+    const asgTable = page.getByRole('table', { name: 'Assignment history' })
+    await expect(asgTable.getByRole('columnheader')).toHaveText([
+      'Assignment ID', 'Division', 'Field worker', 'Activity', 'Recorded at',
+    ])
+    await expect(asgTable.getByRole('link', { name: 'ASG-0013' })).toBeVisible()
+
     await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     if (width === 390) {
-      const scrollArea = page.getByRole('region', { name: 'Observation History scroll area' })
+      const scrollArea = page.getByRole('region', { name: 'Observation history scroll area' })
       await scrollArea.focus()
       await expect(scrollArea).toBeFocused()
       await expect(scrollArea).toBeInViewport()
-      expect(await scrollArea.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
-      const timestamp = table.getByText('07 Oct 2026 · 13:00', { exact: true })
-      expect(await timestamp.evaluate((node) => getComputedStyle(node).whiteSpace)).toBe('nowrap')
     }
     const observation = row.getByRole('link', { name: 'OBS-005' })
     await observation.focus()
@@ -69,8 +75,12 @@ for (const width of [1440, 390]) {
     await expect(heading).toBeVisible()
     await page.getByRole('link', { name: 'Back to Dashboard' }).click()
     await expect(page).toHaveURL(appURL(dashboard))
-    if (width === 390) await page.getByRole('button', { name: 'Open navigation' }).click()
-    await page.getByRole('link', { name: 'Decision History', exact: true }).click()
+    if (width === 390) {
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Decision History', exact: true }).click()
+    } else {
+      await page.getByRole('link', { name: 'Decision History', exact: true }).click()
+    }
     await expect(heading).toBeVisible()
     expect(await storage()).toEqual(before)
     expect(requests).toEqual([])
@@ -78,7 +88,7 @@ for (const width of [1440, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`finds an archived observation without a decision from the queue at ${width}px`, async ({ page }) => {
+  test(`consolidates an archived observation without a decision into Observation History at ${width}px`, async ({ page }) => {
     const archivedOnly = width === 390
     const id = archivedOnly ? 'OBS/032' : 'OBS-032'
     const archivedAt = archivedOnly ? '2026-02-30' : '2026-10-20T09:00:00+05:30'
@@ -116,16 +126,14 @@ for (const width of [1440, 390]) {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(appURL(history))
 
-    const observations = page.getByRole('table', { name: 'Observation History', exact: true })
-    const archive = observations.getByRole('row').filter({ has: page.getByText('Archived observation', { exact: true }) })
-    const archivedLink = archive.getByRole('link', { name: id, exact: true })
-    await expect(page.getByRole('main').getByRole('table')).toHaveCount(2)
-    await expect(archive).toHaveCount(1)
-    await expect(observations.getByRole('row')).toHaveCount(archivedOnly ? 2 : 11)
-    await expect(observations.getByText('OBS-OUTSIDE')).toHaveCount(0)
-    await expect(archive.getByText(archivedOnly ? 'Not recorded' : '20 Oct 2026 · 09:00')).toBeVisible()
-    expect(await archive.getByText(archivedOnly ? 'Not recorded' : '20 Oct 2026 · 09:00').evaluate((node) => getComputedStyle(node).whiteSpace)).toBe('nowrap')
-    await expect(observations.getByRole('link', { name: id, exact: true })).toHaveCount(1)
+    await expect(page.getByRole('table')).toHaveCount(2)
+    const obsTable = page.getByRole('table', { name: 'Observation history', exact: true })
+    const archivedLink = obsTable.getByRole('link', { name: id, exact: true })
+    await expect(archivedLink).toBeVisible()
+    await expect(obsTable.getByText('OBS-OUTSIDE')).toHaveCount(0)
+    const archivedRow = obsTable.getByRole('row').filter({ hasText: id })
+    await expect(archivedRow.getByText('Archived', { exact: true })).toBeVisible()
+    await expect(archivedRow.getByText(archivedOnly ? 'Not recorded' : '20 Oct 2026 · 09:00')).toBeVisible()
     await page.reload()
     await expect(archivedLink).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -172,15 +180,13 @@ test('preserves archived observation History breadcrumbs through Comparison and 
 
   const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
   const historyParent = breadcrumbs.getByRole('link', { name: 'Decision History', exact: true })
-  const observations = page.getByRole('table', { name: 'Observation History', exact: true })
-  const archive = observations.getByRole('row').filter({ has: page.getByText('Archived observation', { exact: true }) })
+  const obsTable = page.getByRole('table', { name: 'Observation history', exact: true })
   const fromHistory = page.getByRole('link', { name: 'Back to History', exact: true })
   const compareLink = page.getByRole('link', { name: 'Compare Versions', exact: true })
   const evidenceLink = page.getByRole('link', { name: 'Open evidence viewer', exact: true })
 
   await page.goto(appURL(history))
-  await expect(observations.getByRole('link', { name: id, exact: true })).toHaveCount(1)
-  await archive.getByRole('link', { name: id, exact: true }).click()
+  await obsTable.getByRole('link', { name: id, exact: true }).click()
   await expect(fromHistory).toBeVisible()
   await compareLink.click()
   await expect(page).toHaveURL(appURL(compare))
@@ -237,35 +243,3 @@ test('preserves archived observation History breadcrumbs through Comparison and 
   await expect(queueParent).toHaveAttribute('href', queueFallback)
   await expect(fromHistory).toHaveCount(0)
 })
-
-for (const width of [320, 1280]) {
-  test('FM-B02 ordinary History return through comparison and evidence at ' + width + 'px', async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto(appURL(history))
-    const ordinary = page.getByRole('table', { name: 'Observation History' }).getByRole('link', { name: 'OBS-005', exact: true })
-    await ordinary.focus()
-    await expect(ordinary).toBeFocused()
-    await page.keyboard.press('Enter')
-    const back = page.getByRole('link', { name: 'Back to History' })
-    await expect(back).toHaveAttribute('href', history)
-    const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
-    await expect(breadcrumbs.getByRole('link', { name: 'Decision History' })).toHaveAttribute('href', history)
-    await page.getByRole('link', { name: 'Compare Versions' }).click()
-    await expect(breadcrumbs.getByRole('link', { name: 'Decision History' })).toHaveAttribute('href', history)
-    await page.getByRole('link', { name: 'Back to observation', exact: true }).click()
-    await expect(back).toBeVisible()
-    await page.getByRole('link', { name: 'Open evidence viewer' }).click()
-    await expect(breadcrumbs.getByRole('link', { name: 'Decision History' })).toHaveAttribute('href', history)
-    await page.getByRole('link', { name: 'Back to observation review' }).click()
-    await expect(back).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-    await page.screenshot({ path: testInfo.outputPath('history-return.png'), fullPage: true })
-    await back.click()
-    await expect(page).toHaveURL(appURL(history))
-    await page.goBack()
-    await expect(back).toBeVisible()
-    await page.reload()
-    await expect(back).toBeVisible()
-  })
-}

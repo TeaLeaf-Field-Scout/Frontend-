@@ -1,8 +1,15 @@
 import type {
   ApproveCorrectionInput,
+  CreatedQuarantineAssignment,
   ExpertDiagnosisInput,
+  FieldworkAssignmentState,
+  FieldworkAssignmentUpdateInput,
+  QuarantineAssignmentInput,
+  QuarantineAssignmentOptions,
+  QuarantineAssignmentUpdateInput,
   QuarantineDivisionInput,
   ReleaseDivisionInput,
+  RemoveAssignmentInput,
   EndProcessInput,
   DivisionQuarantine,
   Correction,
@@ -79,4 +86,20 @@ export interface ReviewPort {
   endProcess(observationId: string, input: EndProcessInput, meta: DecisionMeta): Promise<DecisionResult>
   /** Export of a Review list. Fixture mode produces no file and says so (`simulated`). */
   exportList(kind: ReviewExportKind): Promise<{ simulated: boolean }>
+  /** Reads eligible division workers and quarantine context for creating a Quarantine Assignment. */
+  getQuarantineAssignmentOptions?(quarantineId: string, signal?: AbortSignal): Promise<QuarantineAssignmentOptions>
+  /** Creates one or more Quarantine Assignments (draft or assigned) under an active Division Quarantine. */
+  createQuarantineAssignments?(input: QuarantineAssignmentInput, meta: DecisionMeta): Promise<CreatedQuarantineAssignment[]>
+  /** Lists Quarantine Assignments created during the current fixture session for Fieldwork Assignment views. */
+  getCreatedQuarantineAssignments?(signal?: AbortSignal): Promise<CreatedQuarantineAssignment[]>
+  /** Updates an eligible pre-work Quarantine Assignment (Draft or Assigned before acceptance/work start). */
+  updateQuarantineAssignment?(assignmentId: string, input: QuarantineAssignmentUpdateInput, meta: DecisionMeta): Promise<CreatedQuarantineAssignment>
+  /** Cancels/removes an eligible pre-work Quarantine Assignment while preserving audit history. */
+  removeQuarantineAssignment?(assignmentId: string, input: RemoveAssignmentInput, meta: DecisionMeta): Promise<CreatedQuarantineAssignment>
+  /** Reads in-memory edits, cancellations and history entries for normal Fieldwork Assignments in fixture mode. */
+  getFieldworkAssignmentState?(signal?: AbortSignal): Promise<FieldworkAssignmentState>
+  /** Updates an eligible pre-work normal Fieldwork Assignment (Draft or Assigned before acceptance/work start). */
+  updateFieldworkAssignment?(assignmentId: string, input: FieldworkAssignmentUpdateInput, meta: DecisionMeta): Promise<FieldworkAssignmentState>
+  /** Cancels/removes an eligible pre-work normal Fieldwork Assignment while preserving audit history. */
+  removeFieldworkAssignment?(assignmentId: string, input: RemoveAssignmentInput, meta: DecisionMeta): Promise<FieldworkAssignmentState>
 }

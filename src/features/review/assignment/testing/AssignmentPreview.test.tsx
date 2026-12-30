@@ -42,10 +42,10 @@ describe('Assignment preview navigation', () => {
     const modified = { ...fixture, assignments: [...fixture.assignments, task, { ...task, id: 'unsafe%2Falias' }] }
     render(<MemoryRouter initialEntries={[assignmentListPath]}><AssignmentListPreview fixture={modified} /></MemoryRouter>)
     const table = within(screen.getByRole('table', { name: 'Fieldwork assignments' }))
-    expect(table.getByRole('link', { name: ids.sibling })).toHaveAttribute('href', assignmentDetailPath(ids.sibling))
-    expect(table.getAllByText(ids.task)).toHaveLength(2)
+    expect(table.getByRole('link', { name: 'ASG-0010' })).toHaveAttribute('href', assignmentDetailPath(ids.sibling))
+    expect(table.getAllByText('ASG-0009')).toHaveLength(2)
     expect(table.getByText('unsafe%2Falias')).toBeVisible()
-    for (const id of [ids.task, 'unsafe%2Falias', ids.crossed, ids.outside]) {
+    for (const id of ['ASG-0009', 'unsafe%2Falias', ids.crossed, ids.outside]) {
       expect(table.queryByRole('link', { name: id })).not.toBeInTheDocument()
     }
     expect(table.queryByText(ids.crossed)).not.toBeInTheDocument()

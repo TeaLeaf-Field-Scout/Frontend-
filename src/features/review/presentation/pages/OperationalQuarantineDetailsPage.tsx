@@ -111,7 +111,6 @@ function QuarantineDetails({ record, workspace }: { record: DivisionQuarantine; 
 
 function QuarantineForm({ record }: { record: DivisionQuarantine }) {
   const pair = quarantinePair(record)
-  const diagnosis = recordedQuarantineDiagnosis(record)
   const recordedOptions = assignmentDraftEditOptions([pair])
   const workers = recordedOptions.find((estate) => estate.value === pair.estateId)?.divisions
     .find((division) => division.value === pair.divisionId)?.workers ?? []
@@ -123,8 +122,7 @@ function QuarantineForm({ record }: { record: DivisionQuarantine }) {
     <PageHeader title="Quarantine Assignment Preview" back={back} subtitle="Inspection under recorded quarantine context" />
     <Banner tone="info" title="Temporary form preview">Operational submission, authorization, persistence and dispatch are unavailable. The recorded location is fixed.</Banner>
     <Card title="Quarantine context"><Fields items={quarantineFields(record)} /></Card>
-    <AssignmentDraftForm key={record.id} options={options} returnPath={back.to}
-      quarantine={{ ...pair, focus: diagnosis?.inspectionFocus, window: diagnosis?.monitoringWindow }} />
+    <AssignmentDraftForm key={record.id} options={options} returnPath={back.to} />
   </div>
 }
 

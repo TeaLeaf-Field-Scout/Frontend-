@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
-  Button, ButtonLink, Card, Checkbox, DescriptionList, SelectField, TextAreaField, TextField,
+  Banner, Button, ButtonLink, Card, DescriptionList, SelectField, TextAreaField, TextField,
 } from '@/shared/components'
 import {
   draftPriorities, draftTypes, initialDraftFields, inspectionTopics, selectedDraftScope,
@@ -11,20 +11,38 @@ import styles from './AssignmentDraftForm.module.css'
 type AssignmentDraftFormProps = {
   options: AssignmentDraftOptions
   returnPath: string
-} & ({ mode?: 'create'; initialFields?: never; quarantine?: { estateId: string; divisionId: string; focus?: string; window?: string } }
-  | { mode: 'edit'; initialFields: AssignmentDraftFields; quarantine?: never })
+  assignmentId?: string
+  initialStatus?: 'draft' | 'assigned'
+  pending?: boolean
+  submitError?: string | null
+  onSave?: (fields: AssignmentDraftFields, targetStatus: 'draft' | 'assigned', reason: string) => void | Promise<void>
+} & ({ mode?: 'create'; initialFields?: never } | { mode: 'edit'; initialFields: AssignmentDraftFields })
 
-export function AssignmentDraftForm({ options, returnPath, mode = 'create', initialFields = initialDraftFields, quarantine }: AssignmentDraftFormProps) {
+export function AssignmentDraftForm({
+  options,
+  returnPath,
+  mode = 'create',
+  initialFields = initialDraftFields,
+  assignmentId,
+  initialStatus = 'draft',
+  pending = false,
+  submitError,
+  onSave,
+}: AssignmentDraftFormProps) {
   const editing = mode === 'edit'
-  const [fields, setFields] = useState(() => quarantine ? { ...initialFields, estateId: quarantine.estateId, divisionId: quarantine.divisionId } : initialFields)
+  const [fields, setFields] = useState(initialFields)
+  const [reason, setReason] = useState('')
+  const [workerRequiredError, setWorkerRequiredError] = useState<string>()
   const [validation, setValidation] = useState<{ firstInvalid?: string }>()
   const form = useRef<HTMLFormElement>(null)
   const nextInputKey = useRef(initialFields.inputs.reduce((next, { key }) => Math.max(next, key + 1), 0))
   const inputErrorId = useId()
-  const errors = validation?.firstInvalid ? validateAssignmentDraft(fields, options) : {}
+  const baseErrors = validation?.firstInvalid ? validateAssignmentDraft(fields, options) : {}
+  const errors = workerRequiredError ? { ...baseErrors, workerId: baseErrors.workerId ?? workerRequiredError } : baseErrors
   const { estate, division } = selectedDraftScope(options, fields)
   const divisions = estate?.divisions ?? []
   const workers = division?.workers ?? []
+  const isAssignedEdit = editing && initialStatus === 'assigned'
 
   useEffect(() => {
     const firstInvalid = validation?.firstInvalid
@@ -33,6 +51,7 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
 
   function update(values: Partial<AssignmentDraftFields>) {
     setFields((previous) => ({ ...previous, ...values }))
+    if (values.workerId !== undefined) setWorkerRequiredError(undefined)
     if (validation && !validation.firstInvalid) setValidation(undefined)
   }
 
@@ -49,23 +68,52 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
     update({ divisionId, workerId })
   }
 
-  function validate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const problems = validateAssignmentDraft(fields, options)
-    const control = Array.from(event.currentTarget.elements).find((item) =>
+  function runValidation(formEl: HTMLFormElement, targetStatus: 'draft' | 'assigned'): boolean {
+    const problems = { ...validateAssignmentDraft(fields, options) }
+    if (targetStatus === 'assigned' && !fields.workerId.trim()) {
+      problems.workerId = 'Select an available Field Worker to assign this assignment.'
+      setWorkerRequiredError(problems.workerId)
+    } else {
+      setWorkerRequiredError(undefined)
+    }
+    const control = Array.from(formEl.elements).find((item) =>
       (item instanceof HTMLInputElement || item instanceof HTMLSelectElement || item instanceof HTMLTextAreaElement)
       && !item.disabled && problems[item.name as keyof AssignmentDraftFields],
     )
-    setValidation({ firstInvalid: control?.getAttribute('name') ?? (Object.keys(problems).length > 0 ? 'estateId' : undefined) })
+    const firstInvalid = control?.getAttribute('name') ?? (Object.keys(problems).length > 0 ? 'estateId' : undefined)
+    setValidation({ firstInvalid })
+    return !firstInvalid
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const targetStatus: 'draft' | 'assigned' = isAssignedEdit ? 'assigned' : 'draft'
+    const ok = runValidation(event.currentTarget, targetStatus)
+    if (ok && editing && onSave) {
+      void onSave(fields, targetStatus, reason)
+    }
+  }
+
+  function handleAssignDraft() {
+    if (!form.current || !onSave) return
+    if (runValidation(form.current, 'assigned')) {
+      void onSave(fields, 'assigned', reason)
+    }
   }
 
   return (
-    <form ref={form} className={styles.form} noValidate autoComplete="off" onSubmit={validate}>
-      <p className={styles.note}>Draft inputs are temporary. Validation does not save, update or dispatch assignments.</p>
+    <form ref={form} className={styles.form} noValidate autoComplete="off" onSubmit={handleSubmit}>
+      {submitError && <Banner tone="error">{submitError}</Banner>}
       <Card title="Assignment details">
         <div className={styles.fields}>
+          {editing && assignmentId && (
+            <DescriptionList items={[
+              { label: 'Assignment ID', value: assignmentId },
+              { label: 'Current status', value: initialStatus === 'assigned' ? 'Assigned (not yet started)' : 'Draft' },
+            ]} />
+          )}
           <div className={styles.grid}>
-            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type} disabled={editing || !!quarantine}
+            <SelectField name="type" label="Assignment type" required options={draftTypes} value={fields.type} error={errors.type} disabled={editing}
               onChange={(event) => update({ type: event.target.value, category: '', inputs: [], title: '', instructions: '' })} />
             {fields.type === 'task' && <SelectField name="category" label="Task category" required options={taskCategories}
               placeholder="Select a task category" value={fields.category} error={errors.category} disabled={editing}
@@ -75,36 +123,48 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
             onChange={(event) => update({ title: event.target.value })} />
           <TextAreaField name="instructions" label="Supervisor instructions" required value={fields.instructions} error={errors.instructions}
             onChange={(event) => update({ instructions: event.target.value })} />
-          {quarantine && <>
-            <TextAreaField name="objective" label="Assignment objective" hint="Optional preview input. Quarantine-specific validation is unavailable." />
-            <TextField name="inspectionFocus" label="Inspection focus" defaultValue={quarantine.focus ?? ''} />
-            <TextField name="monitoringWindow" label="Monitoring window" defaultValue={quarantine.window ?? ''} />
-          </>}
           <div className={styles.grid}>
             <SelectField name="priority" label="Priority" required options={draftPriorities} placeholder="Select a priority"
               value={fields.priority} error={errors.priority} onChange={(event) => update({ priority: event.target.value })} />
             <TextField name="dueDate" label="Due date" type="date" required value={fields.dueDate} error={errors.dueDate}
               onChange={(event) => update({ dueDate: event.target.value })} />
           </div>
+          {editing && onSave && (
+            <TextField
+              name="reason"
+              label="Reason for change (optional)"
+              placeholder="Record a short note for the assignment history"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
         </div>
       </Card>
       <Card title="Location and worker">
         <div className={styles.fields}>
           <div className={styles.grid}>
             <SelectField name="estateId" label="Estate" required options={options} placeholder="Select an estate"
-              value={fields.estateId} error={errors.estateId} disabled={!!quarantine}
+              value={fields.estateId} error={errors.estateId}
               hint={options.length ? undefined : 'No estates are available in this preview scope.'}
               onChange={(event) => update({ estateId: event.target.value, divisionId: '', workerId: '' })} />
             <SelectField name="divisionId" label="Division" required options={divisions} placeholder="Select a division"
-              value={fields.divisionId} error={errors.divisionId} disabled={!!quarantine || divisions.length === 0}
+              value={fields.divisionId} error={errors.divisionId} disabled={divisions.length === 0}
               hint={!estate ? 'Select an estate first.' : divisions.length === 0 ? 'No divisions are available for this estate.' : undefined}
               onChange={(event) => chooseDivision(event.target.value)} />
-            <SelectField name="workerId" label="Field worker (optional)" options={[{ value: '', label: 'Unassigned' }, ...workers]}
-              value={fields.workerId} error={errors.workerId} disabled={workers.length === 0}
+            <SelectField
+              name="workerId"
+              label={isAssignedEdit ? 'Field worker' : 'Field worker (optional)'}
+              required={isAssignedEdit}
+              options={isAssignedEdit ? [...workers] : [{ value: '', label: 'Unassigned' }, ...workers]}
+              placeholder={isAssignedEdit ? 'Select a field worker' : undefined}
+              value={fields.workerId}
+              error={errors.workerId}
+              disabled={workers.length === 0}
               hint={!division ? 'Select a division first.' : workers.length === 0
                 ? 'No synthetic workers are available for this estate and division.'
                 : 'These options use synthetic memberships.'}
-              onChange={(event) => update({ workerId: event.target.value })} />
+              onChange={(event) => update({ workerId: event.target.value })}
+            />
           </div>
         </div>
       </Card>
@@ -140,16 +200,28 @@ export function AssignmentDraftForm({ options, returnPath, mode = 'create', init
           </div>
         </Card>
       )}
-      {quarantine && <Checkbox label="Supervisor authorization" disabled description="Operational authorization is unavailable in this preview." />}
       <div className={styles.actions}>
-        <Button type="submit">Validate draft preview</Button>
-        {quarantine && <Button type="button" disabled>Review &amp; assign (unavailable)</Button>}
-        <ButtonLink to={returnPath} variant="secondary">
-          {quarantine ? 'Discard changes and return to Quarantine Details' : editing ? 'Discard changes and return to Assignment Details' : 'Return to Assignment List'}
-        </ButtonLink>
+        {editing && onSave ? (
+          <>
+            <Button type="submit" loading={pending}>Save changes</Button>
+            {initialStatus === 'draft' && (
+              <Button type="button" variant="secondary" disabled={pending} onClick={handleAssignDraft}>
+                Save &amp; assign
+              </Button>
+            )}
+            <ButtonLink to={returnPath} variant="secondary">Cancel</ButtonLink>
+          </>
+        ) : (
+          <>
+            <Button type="submit">Validate draft preview</Button>
+            <ButtonLink to={returnPath} variant="secondary">
+              {editing ? 'Discard changes and return to Assignment Details' : 'Return to Assignment List'}
+            </ButtonLink>
+          </>
+        )}
       </div>
       <div role="status">
-        {validation && !validation.firstInvalid && (quarantine ? 'Existing assignment draft fields passed local validation. Quarantine-specific validation and operational submission are unavailable.' : 'Preview validation passed. This form is temporary.')}
+        {!onSave && validation && !validation.firstInvalid && 'Preview validation passed. This form is temporary.'}
       </div>
     </form>
   )

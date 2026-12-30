@@ -58,6 +58,8 @@ const OUTCOME_TONE: Record<DecisionOutcome, BadgeTone> = {
   process_ended: 'neutral',
   quarantined: 'danger',
   quarantine_assignment: 'warning',
+  quarantine_assignment_updated: 'info',
+  quarantine_assignment_cancelled: 'danger',
   quarantine_released: 'success',
   review_started: 'info',
   resubmitted: 'teal',
