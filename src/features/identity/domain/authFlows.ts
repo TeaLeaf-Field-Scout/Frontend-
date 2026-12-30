@@ -4,8 +4,8 @@ export type { MfaEnrollmentSession } from './session'
 
 /** Approved policy: e-mail OTPs and authenticator (TOTP) codes have 6 digits. */
 export const CODE_LENGTH = 6
-/** Approved policy: an e-mail OTP is valid for 5 minutes (the backend enforces it). */
-export const RECOVERY_CODE_VALIDITY_MINUTES = 5
+/** Approved policy: a password recovery code is valid for 10 minutes (the backend enforces it). */
+export const RECOVERY_CODE_VALIDITY_MINUTES = 10
 
 /** What the backend provides to set up an authenticator app. Never logged or stored. */
 export interface MfaEnrollmentDetails {
@@ -42,6 +42,7 @@ export interface ResetAuthorization {
 /** A valid activation invitation, as described by the backend. */
 export interface ActivationInvitation {
   userId: string | null
+  companyUserId?: string | null
   fullName: string | null
   /** True for Administrators: an authenticator app must be enrolled after the password. */
   requiresMfaEnrollment: boolean

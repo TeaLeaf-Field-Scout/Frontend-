@@ -58,6 +58,7 @@ export interface AuthPort {
 
 /** Forgot Password: Company User ID, then e-mail OTP, then a new password. */
 export interface PasswordRecoveryPort {
+  remindUserId?(email:string):Promise<void>
   /** Always resolves with a request reference, whether or not the account exists. */
   requestReset(userId: string, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
   resendCode(recovery: PasswordRecoveryRequest, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
@@ -125,6 +126,12 @@ export interface RememberedUserIdPort {
   clear(): void
 }
 
+export type ProvisionAccount = (input: Pick<UserInput, 'fullName' | 'email' | 'role'>) => Promise<{
+  id: string
+  companyUserId: string
+  status: 'pending'
+}>
+
 export interface UserInput {
   fullName: string
   email: string
@@ -155,12 +162,18 @@ export interface ScopeChangeInput extends VersionedInput {
 }
 
 export interface EstateInput {
+  recordId?: string
+  version?: number
+  reason?: string
   name: string
   region: string
   status: RecordStatus
 }
 
 export interface DivisionInput {
+  recordId?: string
+  version?: number
+  reason?: string
   name: string
   estateId: EstateId
   status: RecordStatus
@@ -185,7 +198,7 @@ export interface IdentityAdminPort {
   getEstate(estateId: EstateId, signal?: AbortSignal): Promise<EstateDetail>
   createEstate(input: EstateInput): Promise<EstateSummary>
   updateEstate(estateId: EstateId, input: EstateInput): Promise<EstateSummary>
-  listDivisions(signal?: AbortSignal): Promise<DivisionSummary[]>
+  listDivisions(signal?: AbortSignal, parents?: EstateSummary[]): Promise<DivisionSummary[]>
   getDivision(divisionId: DivisionId, signal?: AbortSignal): Promise<DivisionDetail>
   createDivision(input: DivisionInput): Promise<DivisionSummary>
   updateDivision(divisionId: DivisionId, input: Omit<DivisionInput, 'estateId'>): Promise<DivisionSummary>

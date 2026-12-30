@@ -15,3 +15,4 @@ export { SecurityCenterPage } from './presentation/pages/admin/SecurityCenterPag
 export { AuditLogsPage } from './presentation/pages/admin/AuditLogsPage'
 export { SystemSettingsPage } from './presentation/pages/admin/SystemSettingsPage'
 export { ProfilePage } from './presentation/pages/account/ProfilePage'
+

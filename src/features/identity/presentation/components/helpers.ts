@@ -1,6 +1,6 @@
 import { isAppError } from '@/shared/api'
 import { useToast } from '@/shared/components'
-import { formatRelativeDateTime } from '@/shared/utilities/format'
+import { DISPLAY_TIME_ZONE, formatDate, formatRelativeDateTime } from '@/shared/utilities/format'
 import type { ActivityEvent, DeviceSessionStatus, ExportKind, IdentityUser } from '../../domain/models'
 import { scopeIdsOf } from '../../domain/scope'
 import { useIdentityServices } from '../services/identityServices'
@@ -91,3 +91,19 @@ export function fieldErrorsOf(error: unknown): Record<string, string> {
   if (!isAppError(error) || error.kind !== 'validation') return {}
   return Object.fromEntries(error.details.map((detail) => [detail.path, detail.message]))
 }
+
+const clock = new Intl.DateTimeFormat('en-US', {
+  timeZone: DISPLAY_TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+})
+export const localTime = (iso: string) => clock.format(new Date(iso))
+export const localDateTime = (iso: string) => formatDate(iso) + ' \u00b7 ' + localTime(iso)
+
+const auditLabels = new Map([
+  ['create','Account creation'], ['activation_recovered','Activation recovery'], ['profile','Profile activity'], ['estate','Estate activity'], ['division','Division activity'],
+  ['active','Account status set to active'], ['suspended','Account suspension'],
+  ['deactivated','Account deactivation'], ['role','Role activity'], ['staff','Staff information activity'],
+  ['administrator_management_granted','Administrator management permission granted'],
+  ['assignments','Scope assignment activity'], ['review_grants','Review permission activity'],
+])
+export const auditLabel = (event: string) => auditLabels.get(event) ??
+  event.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())

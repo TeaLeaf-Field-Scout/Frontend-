@@ -58,6 +58,7 @@ export function ForgotPasswordPage() {
             Continue
           </Button>
         </form>
+        {recovery.remindUserId && <UserIdReminder send={recovery.remindUserId} />}
         <SupportNote />
         <BackToLogIn onClick={() => flow.clear()} />
       </AuthCard>
@@ -283,4 +284,20 @@ export function PasswordResetSuccessPage() {
       </ButtonLink>
     </AuthCard>
   )
+}
+
+function UserIdReminder({send}:{send:(email:string)=>Promise<void>}){
+ const [state,setState]=useState<'ready'|'busy'|'sent'|'error'>('ready')
+ return <details><summary>Forgot User ID?</summary><form className={styles.form} onSubmit={async event=>{
+ event.preventDefault()
+ const form=event.currentTarget
+ const email=String(new FormData(form).get('email'))
+ setState('busy')
+ try{await send(email);form.reset();setState('sent')}catch{setState('error')}
+ }}>
+ <TextField label="Registered email" name="email" type="email" autoComplete="email" appearance="auth" required maxLength={254}/>
+ <Button type="submit" loading={state==='busy'}>Send User ID reminder</Button>
+ {state==='sent'&&<p role="status">If the address belongs to an active account, check your email for your User ID.</p>}
+ {state==='error'&&<p role="alert">Unable to request a reminder. Try again later.</p>}
+ </form></details>
 }

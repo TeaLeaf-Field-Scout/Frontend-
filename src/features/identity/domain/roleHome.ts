@@ -7,7 +7,7 @@ import type { WebRole } from '@/shared/types'
  */
 export const ROLE_HOME_PATH: Record<WebRole, string> = {
   ADMINISTRATOR: '/admin',
-  SUPERVISOR: '/home',
-  DISEASE_EXPERT: '/home',
-  REPORTING_USER: '/home',
+  SUPERVISOR: '/reviews/dashboard',
+  DISEASE_EXPERT: '/cases',
+  REPORTING_USER: '/analytics',
 }

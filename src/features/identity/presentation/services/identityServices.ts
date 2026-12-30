@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ProvisionAccount } from '../../application/ports'
 import type { AppErrorKind } from '@/shared/api'
 import type { Clock } from '@/shared/utilities/clock'
 import type { AccountUseCases, IdentityAdminUseCases } from '../../application/identityUseCases'
@@ -7,6 +8,8 @@ import type { AuditLogUseCases, ConfigurationUseCases } from '../../application/
 
 /** What the Identity screens need from the composition root. */
 export interface IdentityServices {
+  live?: import('../../infrastructure/liveManagement').LiveManagement
+  provisionAccount?: ProvisionAccount
   admin: IdentityAdminUseCases
   account: AccountUseCases
   /** Temporary access grants and access history (pending backend contracts in API mode). */

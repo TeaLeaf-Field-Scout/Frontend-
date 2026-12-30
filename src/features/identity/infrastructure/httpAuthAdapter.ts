@@ -52,6 +52,16 @@ const managementContext = z.object({
   expiresAt: z.string().datetime({ offset: true }),
 })
 
+export async function readWorkspaceAccess(signal?: AbortSignal) {
+  const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken })
+  return http.get('/api/v1/auth/authorization-context', managementContext.extend({
+    grants: z.array(z.object({
+      permission: z.string(), estateId: z.string().uuid(), divisionId: z.string().uuid(),
+      expiresAt: z.string().datetime({ offset: true }).nullable(),
+    })),
+  }), { signal })
+}
+
 export async function canManageIdentity(userId: string, signal?: AbortSignal, client?: HttpClient) {
   const http = client ?? createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken })
   const context = await http.get('/api/v1/auth/authorization-context', managementContext, { signal })
@@ -151,6 +161,13 @@ export function createLiveHttpAuthAdapter(client?: HttpClient): AuthPort {
     async signIn(credentials, signal) {
       clearAccessToken()
       try {
+        if (credentials.recoveryCode) {
+          return await http.post('/api/v1/auth/mfa/recover', {
+            companyUserId: credentials.userId,
+            password: credentials.password,
+            recoveryCode: credentials.recoveryCode,
+          }, mfaEnrollmentSchema, { signal })
+        }
         const response = await http.post(identityPaths.login, {
           companyUserId: credentials.userId,
           password: credentials.password,
@@ -204,6 +221,7 @@ export function createLiveHttpAuthAdapter(client?: HttpClient): AuthPort {
 export function createLivePasswordRecoveryAdapter(): PasswordRecoveryPort {
   const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken })
   return {
+    async remindUserId(email){await http.post('/api/v1/auth/user-id/forgot',{email},z.union([z.literal(''),z.undefined()]))},
     async requestReset(userId, signal) {
       const response = await http.post('/api/v1/auth/password/forgot', { companyUserId: userId }, z.object({
         recoveryId: z.string(),
@@ -238,6 +256,7 @@ export function createLiveAccountActivationAdapter(): AccountActivationPort {
     async validateInvitation(token, signal) {
       const response = await http.post('/api/v1/auth/activation/verify', { activationToken: token }, z.object({
         userId: z.string().nullable(),
+        companyUserId: z.string().trim().nullish(),
         fullName: z.string().nullable(),
         requiresMfaEnrollment: z.boolean(),
       }), { signal })
