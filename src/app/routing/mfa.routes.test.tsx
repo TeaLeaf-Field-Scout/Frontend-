@@ -83,8 +83,8 @@ test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s
   const { router, user } = open()
   await submitPassword(user)
 
-  expect(await screen.findByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
-  expect(router.state.location.pathname).toBe('/home')
+  expect(await screen.findByRole('link', { name: 'TeaLeaf Field Scout home' })).toBeVisible()
+  expect(router.state.location.pathname).toBe(role === 'SUPERVISOR' ? '/reviews/dashboard' : '/home')
   expect(auth.verifyMfa).not.toHaveBeenCalled()
   expect(auth.startMfaEnrollment).not.toHaveBeenCalled()
 })
