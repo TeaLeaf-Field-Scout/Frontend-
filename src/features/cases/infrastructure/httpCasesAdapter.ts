@@ -33,6 +33,12 @@ const DEV_AUTH_HEADERS = {
   'X-Dev-Estates': 'EST-001,EST-002',
 } as const
 
+export interface HttpCasesAdapterOptions {
+  readonly baseUrl?: string
+  readonly getAccessToken?: () => string | null
+  readonly useDevHeaders?: boolean
+}
+
 const DEFAULT_SYMPTOM_IDS = ['SYM-001'] as const
 const DEFAULT_PATHOGEN = 'Unspecified pathogen'
 const DEFAULT_CATEGORY = 'fungal'
@@ -40,7 +46,11 @@ const DEFAULT_GUIDANCE = 'Follow approved Tea Research Institute management prot
 const DEFAULT_RELEASE_NOTES = 'Published catalog version from Disease Expert workspace.'
 const DEFAULT_DEACTIVATE_REASON = 'Deactivated by Disease Expert.'
 const DEFAULT_ACTOR_ID = 'USR-005' as UserId
+const HTTP_STATUS_UNAUTHORIZED = 401
+const HTTP_STATUS_FORBIDDEN = 403
+const HTTP_STATUS_NOT_FOUND = 404
 const HTTP_STATUS_CONFLICT = 409
+const HTTP_STATUS_UNAVAILABLE = 503
 const DEFAULT_EXPECTED_VERSION = 1
 const WORKSPACE_PAGE_SIZE = 100
 const SYMPTOM_ID_PATTERN = /^SYM-\d+$/i
@@ -185,59 +195,98 @@ interface BackendCatalogVersion {
 }
 
 /** Sends a JSON request to the Cases backend API with dev auth and idempotency headers. */
-async function requestJson<T>(
-  path: string,
-  options: {
-    method?: 'GET' | 'POST'
-    body?: unknown
-    signal?: AbortSignal
-    idempotencyKey?: string
-  } = {},
-): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    ...DEV_AUTH_HEADERS,
+function mapHttpStatusToAppErrorKind(
+  status: number,
+): 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unavailable' | 'unknown' {
+  switch (status) {
+    case HTTP_STATUS_UNAUTHORIZED:
+      return 'unauthorized'
+    case HTTP_STATUS_FORBIDDEN:
+      return 'forbidden'
+    case HTTP_STATUS_NOT_FOUND:
+      return 'not_found'
+    case HTTP_STATUS_CONFLICT:
+      return 'conflict'
+    case HTTP_STATUS_UNAVAILABLE:
+      return 'unavailable'
+    default:
+      return 'unknown'
   }
+}
 
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-  }
-  if (options.idempotencyKey) {
-    headers['Idempotency-Key'] = options.idempotencyKey
-  }
+function createRequestJson(adapterOptions: HttpCasesAdapterOptions) {
+  const baseUrl = (adapterOptions.baseUrl ?? '').replace(/\/+$/, '')
 
-  const response = await fetch(path, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options.signal,
-  })
+  return async function requestJson<T>(
+    path: string,
+    requestOptions: {
+      method?: 'GET' | 'POST'
+      body?: unknown
+      signal?: AbortSignal
+      idempotencyKey?: string
+    } = {},
+  ): Promise<T> {
+    const url = `${baseUrl}${path}`
 
-  if (!response.ok) {
-    let message = `Cases API request to ${path} failed (${response.status}).`
-    try {
-      const payload = (await response.json()) as {
-        message?: string | string[]
-        error?: { message?: string }
-      }
-      if (payload.error?.message) {
-        message = payload.error.message
-      } else if (Array.isArray(payload.message)) {
-        message = payload.message.join(', ')
-      } else if (typeof payload.message === 'string') {
-        message = payload.message
-      }
-    } catch {
-      // Fall back to HTTP status text.
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
     }
-    throw new AppError(
-      response.status === HTTP_STATUS_CONFLICT ? 'conflict' : 'unknown',
-      message,
-      { status: response.status },
-    )
-  }
 
-  return (await response.json()) as T
+    const accessToken = adapterOptions.getAccessToken?.()
+
+    if (typeof accessToken === 'string' && accessToken.trim().length > 0) {
+      headers.Authorization = `Bearer ${accessToken.trim()}`
+    } else if (adapterOptions.useDevHeaders === true) {
+      Object.assign(headers, DEV_AUTH_HEADERS)
+    }
+
+    if (requestOptions.body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+    }
+
+    if (requestOptions.idempotencyKey) {
+      headers['Idempotency-Key'] = requestOptions.idempotencyKey
+    }
+
+    const response = await fetch(url, {
+      method: requestOptions.method ?? 'GET',
+      headers,
+      body:
+        requestOptions.body !== undefined
+          ? JSON.stringify(requestOptions.body)
+          : undefined,
+      signal: requestOptions.signal,
+    })
+
+    if (!response.ok) {
+      let message = `Cases API request to ${url} failed (${response.status}).`
+
+      try {
+        const payload = (await response.json()) as {
+          message?: string | string[]
+          error?: { message?: string }
+        }
+
+        if (payload.error?.message) {
+          message = payload.error.message
+        } else if (Array.isArray(payload.message)) {
+          message = payload.message.join(', ')
+        } else if (typeof payload.message === 'string') {
+          message = payload.message
+        }
+      } catch {
+        // Fall back to HTTP status text.
+      }
+
+      throw new AppError(
+        mapHttpStatusToAppErrorKind(response.status),
+        message,
+        { status: response.status },
+      )
+    }
+
+    return (await response.json()) as T
+  }
 }
 
 function mapSeverityFromBackend(raw: string): DiagnosisSeverity {
@@ -319,9 +368,9 @@ function mapDisease(disease: BackendDisease): CatalogDiseaseDetail {
       symptoms:
         draftSymptomIds.length > 0
           ? draftSymptomIds.map((id) => {
-              const existing = symptoms.find((symptom) => symptom.id === id)
-              return existing ?? { id, name: id }
-            })
+            const existing = symptoms.find((symptom) => symptom.id === id)
+            return existing ?? { id, name: id }
+          })
           : symptoms,
       referenceImages: [],
       updatedAt: disease.stagedDraft.updatedAt,
@@ -383,21 +432,21 @@ function mapCase(
   const timeline: CaseTimelineEvent[] =
     detail?.timeline && detail.timeline.length > 0
       ? detail.timeline.map((event) => ({
-          id: event.id,
-          type: mapTimelineType(event.eventType),
-          occurredAt: event.occurredAt,
-          actorId: event.actorId as UserId,
-          summary: event.summary,
-        }))
+        id: event.id,
+        type: mapTimelineType(event.eventType),
+        occurredAt: event.occurredAt,
+        actorId: event.actorId as UserId,
+        summary: event.summary,
+      }))
       : [
-          {
-            id: `${row.caseId}-created`,
-            type: 'case_created',
-            occurredAt: row.createdAt,
-            actorId: DEFAULT_ACTOR_ID,
-            summary: `Case ${row.caseId} linked from ${row.referralId}.`,
-          },
-        ]
+        {
+          id: `${row.caseId}-created`,
+          type: 'case_created',
+          occurredAt: row.createdAt,
+          actorId: DEFAULT_ACTOR_ID,
+          summary: `Case ${row.caseId} linked from ${row.referralId}.`,
+        },
+      ]
 
   return {
     id: row.caseId as CaseId,
@@ -436,8 +485,13 @@ function triggerCsvDownload(filename: string, rows: string[][]) {
  * Live HTTP adapter connecting tealeaf-web-cases-copy directly to tealeaf-cases-backend-copy
  * over `/api/v1/*` with development auth headers and real PostgreSQL persistence.
  */
-export function createHttpCasesAdapter(http: HttpClient): CasesPort {
+export function createHttpCasesAdapter(
+  http: HttpClient,
+  options: HttpCasesAdapterOptions = {},
+): CasesPort {
   void http
+
+  const requestJson = createRequestJson(options)
   const readNotificationIds = new Set<string>()
 
   return {
@@ -455,12 +509,12 @@ export function createHttpCasesAdapter(http: HttpClient): CasesPort {
         const historyItem = historyByCaseId.get(row.caseId)
         const detail: BackendCaseDetail | undefined = historyItem
           ? {
-              ...row,
-              diagnosis: historyItem.diagnosis,
-              disease: historyItem.disease,
-              followUpPlan: null,
-              timeline: [],
-            }
+            ...row,
+            diagnosis: historyItem.diagnosis,
+            disease: historyItem.disease,
+            followUpPlan: null,
+            timeline: [],
+          }
           : undefined
         return mapCase(row, detail)
       })
@@ -554,14 +608,14 @@ export function createHttpCasesAdapter(http: HttpClient): CasesPort {
           expectedVersion: input.expectedVersion ?? DEFAULT_EXPECTED_VERSION,
           ...(input.followUpPlan
             ? {
-                followUpPlan: {
-                  priority: mapPriorityToBackend(input.followUpPlan.priority),
-                  ...(input.followUpPlan.dueDate
-                    ? { dueDate: new Date(input.followUpPlan.dueDate).toISOString() }
-                    : {}),
-                  ...(input.followUpPlan.notes ? { notes: input.followUpPlan.notes } : {}),
-                },
-              }
+              followUpPlan: {
+                priority: mapPriorityToBackend(input.followUpPlan.priority),
+                ...(input.followUpPlan.dueDate
+                  ? { dueDate: new Date(input.followUpPlan.dueDate).toISOString() }
+                  : {}),
+                ...(input.followUpPlan.notes ? { notes: input.followUpPlan.notes } : {}),
+              },
+            }
             : {}),
         },
         idempotencyKey: input.idempotencyKey,
@@ -640,6 +694,7 @@ export function createHttpCasesAdapter(http: HttpClient): CasesPort {
           prompt: input.prompt,
           ...(input.caseId ? { caseId: input.caseId } : {}),
         },
+        idempotencyKey: input.idempotencyKey,
       })
     },
 
