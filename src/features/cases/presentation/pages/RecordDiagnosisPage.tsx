@@ -1,13 +1,25 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { newIdempotencyKey } from '@/shared/api'
-import { Button, ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  Checkbox,
+  EmptyState,
+  PageHeader,
+  SelectField,
+  TextAreaField,
+  TextField,
+  usePageBreadcrumbs,
+} from '@/shared/components'
 import {
   CasesQueryBoundary,
   CaseStatusBadge,
   CatalogStatusBadge,
 } from '../components/badges'
+import { resolveDiseaseMetadata } from '../components/diseaseMetadata'
 import { casesPaths } from '../components/format'
 import { CaseFields } from '../components/parts'
 import {
@@ -74,6 +86,7 @@ function RecordDiagnosisForm({
   const selectedDisease = activeDiseases.find(
     (disease) => disease.id === selectedDiseaseId,
   )
+  const selectedMeta = selectedDisease ? resolveDiseaseMetadata(selectedDisease) : undefined
 
   const symptoms = selectedDisease?.activeRevision.symptoms ?? []
 
@@ -150,29 +163,32 @@ function RecordDiagnosisForm({
   return (
     <form className={sharedStyles.decisionGrid} onSubmit={handleSubmit}>
       <div className={sharedStyles.stack}>
-        <Card title="Case information">
+        <Card title="Case Summary">
           <CaseFields
             items={[
               { label: 'Case ID', value: caseRecord.id },
+              { label: 'Status', value: <CaseStatusBadge status={caseRecord.status} /> },
               { label: 'Observation ID', value: caseRecord.observationId },
               { label: 'Estate ID', value: caseRecord.estateId },
               { label: 'Division ID', value: caseRecord.divisionId },
-              { label: 'Status', value: <CaseStatusBadge status={caseRecord.status} /> },
             ]}
           />
         </Card>
 
         {selectedDisease && (
-          <Card title="Selected disease reference">
+          <Card title={`Reference · ${selectedDisease.name}`}>
             <div className={sharedStyles.diseaseBox}>
               <span className={sharedStyles.sectionEyebrow}>
-                {selectedDisease.code} · Revision v{selectedDisease.activeRevision.versionNumber}
+                {selectedDisease.code} · Catalog v{selectedDisease.activeRevision.versionNumber}
               </span>
-              <div className={styles.diseaseHeading}>
-                <strong className={sharedStyles.diseaseTitle}>
-                  {selectedDisease.name}
-                </strong>
+              <div className={sharedStyles.chips}>
                 <CatalogStatusBadge status={selectedDisease.status} />
+                {selectedMeta && <Badge tone="neutral">{selectedMeta.pathogen}</Badge>}
+                {selectedMeta && (
+                  <Badge tone={selectedMeta.category === 'Algal' ? 'teal' : 'neutral'}>
+                    {selectedMeta.category}
+                  </Badge>
+                )}
               </div>
               <p className={sharedStyles.note}>
                 {selectedDisease.activeRevision.summary}
@@ -183,142 +199,119 @@ function RecordDiagnosisForm({
       </div>
 
       <div className={sharedStyles.stack}>
-        <Card title="Diagnosis details">
-          <div className={sharedStyles.stack}>
-            <label className={styles.field}>
-              <span>Catalog disease</span>
-              <select
+        <Card title="Diagnosis Details">
+          <div className={sharedStyles.form}>
+            <div className={sharedStyles.split}>
+              <SelectField
+                label="Catalog disease"
                 value={selectedDiseaseId}
+                disabled={activeDiseases.length === 0}
                 onChange={(event) => {
                   setSelectedDiseaseId(event.target.value)
                   setConfirmedSymptomIds([])
                 }}
-                required
-                disabled={activeDiseases.length === 0}
-              >
-                {activeDiseases.length === 0 ? (
-                  <option value="">No active diseases available</option>
-                ) : (
-                  activeDiseases.map((disease) => (
-                    <option key={disease.id} value={disease.id}>
-                      {disease.code} — {disease.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
+                options={
+                  activeDiseases.length === 0
+                    ? [{ value: '', label: 'No active diseases available' }]
+                    : activeDiseases.map((disease) => ({
+                        value: disease.id,
+                        label: `${disease.code} — ${disease.name}`,
+                      }))
+                }
+              />
 
-            <label className={styles.field}>
-              <span>Severity</span>
-              <select
+              <SelectField
+                label="Severity"
                 value={severity}
                 onChange={(event) =>
                   setSeverity(event.target.value as DiagnosisSeverity)
                 }
-              >
-                {SEVERITIES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={SEVERITIES.map((item) => ({
+                  value: item,
+                  label: item,
+                }))}
+              />
+            </div>
 
-            <fieldset className={styles.symptoms}>
-              <legend>Confirmed symptoms</legend>
+            <div>
+              <p className={sharedStyles.subheading}>Confirmed symptoms</p>
               {symptoms.length === 0 ? (
-                <p>No symptoms are listed for this disease revision.</p>
+                <p className={sharedStyles.note}>
+                  No symptoms are listed for this disease revision.
+                </p>
               ) : (
-                symptoms.map((symptom) => (
-                  <label key={symptom.id} className={styles.checkboxRow}>
-                    <input
-                      type="checkbox"
-                      checked={confirmedSymptomIds.includes(symptom.id)}
-                      onChange={() => toggleSymptom(symptom.id)}
-                    />
-                    <span>
-                      <strong>{symptom.name}</strong>
-                      {symptom.description && <small>{symptom.description}</small>}
-                    </span>
-                  </label>
-                ))
+                <div className={sharedStyles.symptomGrid}>
+                  {symptoms.map((symptom) => (
+                    <div key={symptom.id} className={sharedStyles.symptomItem}>
+                      <Checkbox
+                        label={symptom.name}
+                        description={symptom.description}
+                        checked={confirmedSymptomIds.includes(symptom.id)}
+                        onChange={() => toggleSymptom(symptom.id)}
+                      />
+                    </div>
+                  ))}
+                </div>
               )}
-            </fieldset>
+            </div>
 
-            <label className={styles.field}>
-              <span>Clinical findings</span>
-              <textarea
-                value={clinicalFindings}
-                onChange={(event) => setClinicalFindings(event.target.value)}
-                rows={4}
-                placeholder="Describe the observed clinical findings..."
-                required
-              />
-            </label>
+            <TextAreaField
+              label="Clinical findings"
+              rows={4}
+              value={clinicalFindings}
+              placeholder="Describe the observed clinical findings..."
+              onChange={(event) => setClinicalFindings(event.target.value)}
+            />
 
-            <label className={styles.field}>
-              <span>Recommended action</span>
-              <textarea
-                value={recommendedAction}
-                onChange={(event) => setRecommendedAction(event.target.value)}
-                rows={3}
-                placeholder="Enter the recommended action..."
-                required
-              />
-            </label>
+            <TextAreaField
+              label="Recommended action"
+              rows={3}
+              value={recommendedAction}
+              placeholder="Enter the recommended action..."
+              onChange={(event) => setRecommendedAction(event.target.value)}
+            />
           </div>
         </Card>
 
         <Card title="Follow-up plan">
           <div className={sharedStyles.stack}>
-            <label className={styles.followUpToggle}>
-              <input
-                type="checkbox"
-                checked={includeFollowUp}
-                onChange={(event) => setIncludeFollowUp(event.target.checked)}
-              />
-              <span>
-                <strong>Add follow-up plan</strong>
-                <small>Optional monitoring details.</small>
-              </span>
-            </label>
+            <Checkbox
+              label="Add follow-up plan"
+              description="Optional monitoring details for the supervisor."
+              checked={includeFollowUp}
+              onChange={(event) => setIncludeFollowUp(event.target.checked)}
+            />
 
             {includeFollowUp && (
-              <div className={styles.followUpFields}>
-                <label className={styles.field}>
-                  <span>Follow-up priority</span>
-                  <select
+              <div className={sharedStyles.form}>
+                <div className={sharedStyles.split}>
+                  <SelectField
+                    label="Follow-up priority"
                     value={followUpPriority}
                     onChange={(event) =>
                       setFollowUpPriority(event.target.value as FollowUpPriority)
                     }
-                  >
-                    {FOLLOW_UP_PRIORITIES.map((priority) => (
-                      <option key={priority} value={priority}>
-                        {priority}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={FOLLOW_UP_PRIORITIES.map((priority) => ({
+                      value: priority,
+                      label: priority,
+                    }))}
+                  />
 
-                <label className={styles.field}>
-                  <span>Due date</span>
-                  <input
+                  <TextField
+                    label="Due date"
                     type="date"
                     value={followUpDueDate}
                     onChange={(event) => setFollowUpDueDate(event.target.value)}
                   />
-                </label>
+                </div>
 
-                <label className={styles.field}>
-                  <span>Follow-up notes</span>
-                  <textarea
-                    value={followUpNotes}
-                    onChange={(event) => setFollowUpNotes(event.target.value)}
-                    rows={3}
-                    placeholder="Enter optional follow-up notes..."
-                  />
-                </label>
+                <TextAreaField
+                  label="Follow-up notes"
+                  rows={3}
+                  value={followUpNotes}
+                  placeholder="Enter optional follow-up notes..."
+                  onChange={(event) => setFollowUpNotes(event.target.value)}
+                />
               </div>
             )}
           </div>
@@ -359,6 +352,14 @@ function RecordDiagnosisForm({
  */
 export function RecordDiagnosisPage() {
   const { caseId = '' } = useParams()
+
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Assigned Cases', to: casesPaths.assigned },
+    { label: caseId || 'Case', to: casesPaths.case(caseId) },
+    { label: 'Record Diagnosis' },
+  ])
+
   const caseQuery = useCaseRecord(caseId)
   const workspaceQuery = useCasesWorkspace()
 

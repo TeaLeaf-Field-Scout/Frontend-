@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import { useParams } from 'react-router'
 
@@ -11,6 +10,7 @@ import {
   EmptyState,
   PageHeader,
   Timeline,
+  usePageBreadcrumbs,
   useToast,
 } from '@/shared/components'
 
@@ -32,8 +32,8 @@ import {
   CasesQueryBoundary,
   SeverityBadge,
 } from '../components/badges'
-
-import { CaseFields } from '../components/parts'
+import { resolveDiseaseMetadata } from '../components/diseaseMetadata'
+import { CaseFields, CaseIdLink } from '../components/parts'
 
 import {
   useCaseRecord,
@@ -52,12 +52,19 @@ const NO_NOTES_LABEL = 'No notes'
 
 /**
  * CASE-03: Case Detail.
- * Displays Case metadata, diagnosis, disease information and lifecycle.
+ * Three-column layout matching the team design: Linked Evidence preview on the left,
+ * Case details / Official diagnosis / Lifecycle timeline in the middle, and Actions on the right.
  */
 export function CaseDetailPage() {
-  const { caseId } = useParams()
+  const { caseId = '' } = useParams()
 
-  const caseQuery = useCaseRecord(caseId ?? '')
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Assigned Cases', to: casesPaths.assigned },
+    { label: caseId || 'Case Detail' },
+  ])
+
+  const caseQuery = useCaseRecord(caseId)
   const workspaceQuery = useCasesWorkspace()
 
   const { closeCase } = useCasesActions()
@@ -104,19 +111,12 @@ export function CaseDetailPage() {
   }
 
   return (
-    <CasesQueryBoundary
-      query={caseQuery}
-      label="case details"
-    >
+    <CasesQueryBoundary query={caseQuery} label="case details">
       {(caseRecord) => (
-        <CasesQueryBoundary
-          query={workspaceQuery}
-          label="case workspace"
-        >
+        <CasesQueryBoundary query={workspaceQuery} label="case workspace">
           {(workspace) => {
             const diagnosis = caseRecord.diagnosis
 
-            // Keep suspected and confirmed diseases separate.
             const suspectedDisease = workspace.diseases.find(
               (disease) => disease.id === caseRecord.suspectedDiseaseId,
             )
@@ -136,6 +136,10 @@ export function CaseDetailPage() {
               ? confirmedDisease?.name ?? diagnosis.diseaseId
               : NOT_DIAGNOSED_LABEL
 
+            const confirmedMetadata = confirmedDisease
+              ? resolveDiseaseMetadata(confirmedDisease)
+              : undefined
+
             const timelineItems = caseRecord.timeline.map((event) => ({
               id: event.id,
               title: event.summary,
@@ -152,13 +156,14 @@ export function CaseDetailPage() {
               <main className={sharedStyles.page}>
                 <PageHeader
                   title={`Case ${caseRecord.id}`}
-                  subtitle="Case information, official diagnosis and lifecycle."
+                  subtitle={`${caseRecord.divisionId} (${caseRecord.estateId}) · ${caseRecord.observationId}`}
                   back={{
                     to: casesPaths.assigned,
                     label: 'Assigned Cases',
                   }}
-                  actions={
+                  actions={(
                     <div className={sharedStyles.actionsInline}>
+                      <CaseStatusBadge status={caseRecord.status} />
                       <ButtonLink
                         to={casesPaths.evidence(caseRecord.id)}
                         variant="secondary"
@@ -166,7 +171,6 @@ export function CaseDetailPage() {
                       >
                         Linked Evidence
                       </ButtonLink>
-
                       {canRecordDiagnosis(caseRecord) && (
                         <ButtonLink
                           to={casesPaths.diagnose(caseRecord.id)}
@@ -175,208 +179,216 @@ export function CaseDetailPage() {
                           Record Diagnosis
                         </ButtonLink>
                       )}
-
-                      {canCloseCase(caseRecord) && (
-                        <Button
-                          variant="destructive"
-                          icon="archive"
-                          onClick={() => setCloseDialogOpen(true)}
-                        >
-                          Close Case
-                        </Button>
-                      )}
                     </div>
-                  }
+                  )}
                 />
 
-                <div className={styles.statusRow}>
-                  <CaseStatusBadge status={caseRecord.status} />
-                  <span className={styles.version}>
-                    Record version: {caseRecord.version}
-                  </span>
-                </div>
-
                 <div className={sharedStyles.caseGrid}>
-                  {/* Case metadata and disease comparison. */}
-                  <Card title="Case information">
-                    <CaseFields
-                      items={[
-                        {
-                          label: 'Case ID',
-                          value: caseRecord.id,
-                        },
-                        {
-                          label: 'Referral ID',
-                          value: caseRecord.referralId,
-                        },
-                        {
-                          label: 'Observation ID',
-                          value: caseRecord.observationId,
-                        },
-                        {
-                          label: 'Estate',
-                          value: caseRecord.estateId,
-                        },
-                        {
-                          label: 'Division',
-                          value: caseRecord.divisionId,
-                        },
-                        {
-                          label: 'Record version',
-                          value: caseRecord.version,
-                        },
-                      ]}
-                    />
+                  {/* Column 1: Evidence Preview */}
+                  <Card
+                    title="Linked Evidence"
+                    action={(
+                      <CaseIdLink to={casesPaths.evidence(caseRecord.id)}>
+                        Open viewer →
+                      </CaseIdLink>
+                    )}
+                  >
+                    <div className={sharedStyles.unavailable}>
+                      <p>Evidence image unavailable.</p>
+                    </div>
 
-                    <h3 className={sharedStyles.subheading}>
-                      Suspected vs. confirmed disease
-                    </h3>
-
-                    <div className={styles.diseaseComparison}>
-                      <div className={sharedStyles.diseaseBox}>
-                        <span className={sharedStyles.sectionEyebrow}>
-                          Suspected disease
-                        </span>
-                        <strong>{suspectedDiseaseName}</strong>
-                      </div>
-
-                      <div
-                        className={
-                          diagnosis
-                            ? `${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`
-                            : sharedStyles.diseaseBox
-                        }
-                      >
-                        <span className={sharedStyles.sectionEyebrow}>
-                          Confirmed disease
-                        </span>
-                        <strong>{confirmedDiseaseName}</strong>
-                      </div>
+                    <div className={sharedStyles.evidenceMeta}>
+                      <CaseFields
+                        items={[
+                          { label: 'Observation ID', value: caseRecord.observationId },
+                          { label: 'Referral ID', value: caseRecord.referralId },
+                          { label: 'Estate', value: caseRecord.estateId },
+                          { label: 'Division', value: caseRecord.divisionId },
+                        ]}
+                      />
                     </div>
                   </Card>
 
-                  {/* Official diagnosis. */}
-                  <Card title="Official diagnosis">
-                    {diagnosis ? (
-                      <div className={sharedStyles.stack}>
+                  {/* Column 2: Case Details, Official Diagnosis & Lifecycle */}
+                  <div className={sharedStyles.stack}>
+                    <Card title="Case information">
+                      <CaseFields
+                        items={[
+                          { label: 'Case ID', value: caseRecord.id },
+                          { label: 'Record version', value: caseRecord.version },
+                          { label: 'Estate', value: caseRecord.estateId },
+                          { label: 'Division', value: caseRecord.divisionId },
+                        ]}
+                      />
+
+                      <h3 className={sharedStyles.subheading}>
+                        Suspected vs. confirmed disease
+                      </h3>
+
+                      <div className={styles.diseaseComparison}>
+                        <div className={sharedStyles.diseaseBox}>
+                          <span className={sharedStyles.sectionEyebrow}>
+                            Suspected disease
+                          </span>
+                          {suspectedDisease ? (
+                            <CaseIdLink to={casesPaths.disease(suspectedDisease.id)}>
+                              {suspectedDiseaseName}
+                            </CaseIdLink>
+                          ) : (
+                            <strong>{suspectedDiseaseName}</strong>
+                          )}
+                        </div>
+
                         <div
-                          className={`${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`}
+                          className={
+                            diagnosis
+                              ? `${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`
+                              : sharedStyles.diseaseBox
+                          }
                         >
                           <span className={sharedStyles.sectionEyebrow}>
-                            Confirmed diagnosis · {diagnosis.id}
+                            Confirmed disease
                           </span>
-                          <h3 className={sharedStyles.diseaseTitle}>
-                            {confirmedDiseaseName}
-                          </h3>
-                          <div className={styles.diagnosisBadges}>
-                            <SeverityBadge severity={diagnosis.severity} />
-
-                            <Badge tone="info">
-                              Catalog v{diagnosis.catalogVersion}
-                            </Badge>
-                          </div>
+                          {confirmedDisease ? (
+                            <CaseIdLink to={casesPaths.disease(confirmedDisease.id)}>
+                              {confirmedDiseaseName}
+                            </CaseIdLink>
+                          ) : (
+                            <strong>{confirmedDiseaseName}</strong>
+                          )}
                         </div>
+                      </div>
+                    </Card>
 
-                        <CaseFields
-                          items={[
-                            {
-                              label: 'Disease',
-                              value: confirmedDiseaseName,
-                            },
-                            {
-                              label: 'Disease revision',
-                              value: diagnosis.diseaseRevisionId,
-                            },
-                            {
-                              label: 'Recorded by',
-                              value: diagnosis.recordedBy,
-                            },
-                            {
-                              label: 'Recorded at',
-                              value: formatCaseDateTime(diagnosis.recordedAt),
-                            },
-                          ]}
-                        />
-
-                        <div>
-                          <h3 className={sharedStyles.subheading}>
-                            Clinical findings
-                          </h3>
-                          <p className={styles.diagnosisText}>
-                            {diagnosis.clinicalFindings}
-                          </p>
-                        </div>
-
-                        <div>
-                          <h3 className={sharedStyles.subheading}>
-                            Recommended action
-                          </h3>
-                          <p className={styles.diagnosisText}>
-                            {diagnosis.recommendedAction}
-                          </p>
-                        </div>
-
-                        {caseRecord.followUpPlan && (
-                          <div>
-                            <h3 className={sharedStyles.subheading}>
-                              Follow-up plan
+                    <Card title="Official diagnosis">
+                      {diagnosis ? (
+                        <div className={sharedStyles.stack}>
+                          <div
+                            className={`${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`}
+                          >
+                            <span className={sharedStyles.sectionEyebrow}>
+                              Confirmed · {diagnosis.id} · Catalog v{diagnosis.catalogVersion}
+                            </span>
+                            <h3 className={sharedStyles.diseaseTitle}>
+                              {confirmedDiseaseName}
                             </h3>
-
-                            <CaseFields
-                              items={[
-                                {
-                                  label: 'Priority',
-                                  value: caseRecord.followUpPlan.priority,
-                                },
-                                {
-                                  label: 'Due date',
-                                  value: caseRecord.followUpPlan.dueDate
-                                    ? formatCaseDateTime(
-                                        caseRecord.followUpPlan.dueDate,
-                                      )
-                                    : NOT_SPECIFIED_LABEL,
-                                },
-                                {
-                                  label: 'Assigned to',
-                                  value:
-                                    caseRecord.followUpPlan.assignedTo ??
-                                    NOT_ASSIGNED_LABEL,
-                                },
-                                {
-                                  label: 'Notes',
-                                  value:
-                                    caseRecord.followUpPlan.notes ??
-                                    NO_NOTES_LABEL,
-                                },
-                              ]}
-                            />
+                            <div className={sharedStyles.chips}>
+                              <SeverityBadge severity={diagnosis.severity} />
+                              <Badge tone="info">Catalog v{diagnosis.catalogVersion}</Badge>
+                              {confirmedMetadata && (
+                                <Badge tone="neutral">{confirmedMetadata.pathogen}</Badge>
+                              )}
+                            </div>
                           </div>
+
+                          <CaseFields
+                            items={[
+                              { label: 'Disease', value: confirmedDiseaseName },
+                              { label: 'Disease revision', value: diagnosis.diseaseRevisionId },
+                              { label: 'Recorded by', value: diagnosis.recordedBy },
+                              {
+                                label: 'Recorded at',
+                                value: formatCaseDateTime(diagnosis.recordedAt),
+                              },
+                            ]}
+                          />
+
+                          <div>
+                            <h3 className={sharedStyles.subheading}>Clinical findings</h3>
+                            <p className={styles.diagnosisText}>{diagnosis.clinicalFindings}</p>
+                          </div>
+
+                          <div>
+                            <h3 className={sharedStyles.subheading}>Recommended action</h3>
+                            <p className={styles.diagnosisText}>{diagnosis.recommendedAction}</p>
+                          </div>
+
+                          {caseRecord.followUpPlan && (
+                            <div>
+                              <h3 className={sharedStyles.subheading}>
+                                Follow-up plan ({caseRecord.followUpPlan.priority})
+                              </h3>
+
+                              <CaseFields
+                                items={[
+                                  { label: 'Priority', value: caseRecord.followUpPlan.priority },
+                                  {
+                                    label: 'Due date',
+                                    value: caseRecord.followUpPlan.dueDate
+                                      ? formatCaseDateTime(caseRecord.followUpPlan.dueDate)
+                                      : NOT_SPECIFIED_LABEL,
+                                  },
+                                  {
+                                    label: 'Assigned to',
+                                    value:
+                                      caseRecord.followUpPlan.assignedTo ?? NOT_ASSIGNED_LABEL,
+                                  },
+                                  {
+                                    label: 'Notes',
+                                    value: caseRecord.followUpPlan.notes ?? NO_NOTES_LABEL,
+                                  },
+                                ]}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <EmptyState
+                          title="No diagnosis recorded"
+                          message="A confirmed diagnosis has not been recorded for this Case."
+                          icon="search"
+                        />
+                      )}
+                    </Card>
+                  </div>
+
+                  {/* Column 3: Decision & Actions + Case Lifecycle */}
+                  <div className={sharedStyles.stack}>
+                    <Card title="Actions">
+                      <div className={sharedStyles.decisionButtons}>
+                        {canRecordDiagnosis(caseRecord) && (
+                          <ButtonLink icon="check" to={casesPaths.diagnose(caseRecord.id)}>
+                            Record Diagnosis
+                          </ButtonLink>
+                        )}
+                        <ButtonLink
+                          variant="secondary"
+                          icon="image"
+                          to={casesPaths.evidence(caseRecord.id)}
+                        >
+                          Linked Evidence
+                        </ButtonLink>
+                        <ButtonLink
+                          variant="secondary"
+                          icon="flask"
+                          to={casesPaths.assistant}
+                        >
+                          Ask AI Assistant
+                        </ButtonLink>
+                        {canCloseCase(caseRecord) && (
+                          <Button
+                            variant="destructive"
+                            icon="archive"
+                            onClick={() => setCloseDialogOpen(true)}
+                          >
+                            Close Case
+                          </Button>
                         )}
                       </div>
-                    ) : (
-                      <EmptyState
-                        title="No diagnosis recorded"
-                        message="A confirmed diagnosis has not been recorded for this Case."
-                        icon="search"
-                      />
-                    )}
-                  </Card>
+                    </Card>
 
-                  {/* Case lifecycle. */}
-                  <Card title="Case lifecycle">
-                    {timelineItems.length > 0 ? (
-                      <Timeline
-                        label="Case lifecycle history"
-                        items={timelineItems}
-                      />
-                    ) : (
-                      <EmptyState
-                        title="No lifecycle events"
-                        message="There are no recorded lifecycle events."
-                        icon="search"
-                      />
-                    )}
-                  </Card>
+                    <Card title="Case lifecycle">
+                      {timelineItems.length > 0 ? (
+                        <Timeline label="Case lifecycle history" items={timelineItems} />
+                      ) : (
+                        <EmptyState
+                          title="No lifecycle events"
+                          message="There are no recorded lifecycle events."
+                          icon="search"
+                        />
+                      )}
+                    </Card>
+                  </div>
                 </div>
 
                 <ConfirmDialog
@@ -391,8 +403,8 @@ export function CaseDetailPage() {
                   onCancel={() => setCloseDialogOpen(false)}
                 >
                   <p className={styles.confirmText}>
-                    Closing this Case changes its status. Make sure the
-                    recorded diagnosis and follow-up information are correct.
+                    Closing this Case changes its status. Make sure the recorded
+                    diagnosis and follow-up information are correct.
                   </p>
                 </ConfirmDialog>
               </main>

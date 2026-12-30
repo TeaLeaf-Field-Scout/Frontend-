@@ -1,11 +1,19 @@
 import { useParams } from 'react-router'
 
-import { ButtonLink, Card, EmptyState, PageHeader } from '@/shared/components'
+import {
+  Badge,
+  ButtonLink,
+  Card,
+  EmptyState,
+  PageHeader,
+  usePageBreadcrumbs,
+} from '@/shared/components'
 import {
   CasesQueryBoundary,
   CaseStatusBadge,
   SeverityBadge,
 } from '../components/badges'
+import { resolveDiseaseMetadata } from '../components/diseaseMetadata'
 import { casesPaths, formatCaseDateTime } from '../components/format'
 import { CaseFields } from '../components/parts'
 import { useCaseRecord, useCasesWorkspace } from '../services/queries'
@@ -22,6 +30,13 @@ const NO_NOTES_LABEL = 'No notes'
  */
 export function ConfirmDiagnosisPage() {
   const { caseId = '' } = useParams()
+
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Assigned Cases', to: casesPaths.assigned },
+    { label: caseId || 'Case', to: casesPaths.case(caseId) },
+    { label: 'Confirm Diagnosis' },
+  ])
 
   const caseQuery = useCaseRecord(caseId)
   const workspaceQuery = useCasesWorkspace()
@@ -69,6 +84,7 @@ export function ConfirmDiagnosisPage() {
               const disease = workspace.diseases.find(
                 (item) => item.id === diagnosis.diseaseId,
               )
+              const diseaseMeta = disease ? resolveDiseaseMetadata(disease) : undefined
 
               const confirmedSymptoms =
                 disease?.activeRevision.symptoms.filter((symptom) =>
@@ -78,7 +94,7 @@ export function ConfirmDiagnosisPage() {
               return (
                 <div className={sharedStyles.decisionGrid}>
                   <div className={sharedStyles.stack}>
-                    <Card title="Case status">
+                    <Card title="Case Summary">
                       <CaseFields
                         items={[
                           { label: 'Case ID', value: caseRecord.id },
@@ -87,12 +103,13 @@ export function ConfirmDiagnosisPage() {
                             value: <CaseStatusBadge status={caseRecord.status} />,
                           },
                           { label: 'Diagnosis ID', value: diagnosis.id },
+                          { label: 'Pinned version', value: `Catalog v${diagnosis.catalogVersion}` },
                         ]}
                       />
                     </Card>
 
-                    <div className={sharedStyles.actionsInline}>
-                      <ButtonLink to={casesPaths.case(caseRecord.id)}>
+                    <div className={sharedStyles.decisionButtons}>
+                      <ButtonLink icon="check" to={casesPaths.case(caseRecord.id)}>
                         View Case details
                       </ButtonLink>
                       <ButtonLink variant="secondary" to={casesPaths.dashboard}>
@@ -103,55 +120,61 @@ export function ConfirmDiagnosisPage() {
 
                   <div className={sharedStyles.stack}>
                     <Card title="Confirmed diagnosis">
-                      <div
-                        className={`${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`}
-                      >
-                        <span className={sharedStyles.sectionEyebrow}>
-                          Official diagnosis · {diagnosis.diseaseRevisionId}
-                        </span>
-                        <div className={styles.diagnosisHeading}>
+                      <div className={sharedStyles.stack}>
+                        <div
+                          className={`${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`}
+                        >
+                          <span className={sharedStyles.sectionEyebrow}>
+                            Confirmed disease · {disease?.code ?? diagnosis.diseaseId} · {diagnosis.diseaseRevisionId}
+                          </span>
                           <h3 className={sharedStyles.diseaseTitle}>
                             {disease?.name ?? diagnosis.diseaseId}
                           </h3>
-                          <SeverityBadge severity={diagnosis.severity} />
+                          <div className={sharedStyles.chips}>
+                            <SeverityBadge severity={diagnosis.severity} />
+                            {diseaseMeta && <Badge tone="neutral">{diseaseMeta.pathogen}</Badge>}
+                            <Badge tone="teal">Catalog v{diagnosis.catalogVersion}</Badge>
+                          </div>
                         </div>
-                      </div>
 
-                      <CaseFields
-                        items={[
-                          { label: 'Catalog version', value: `v${diagnosis.catalogVersion}` },
-                          { label: 'Recorded by', value: diagnosis.recordedBy },
-                          {
-                            label: 'Recorded at',
-                            value: formatCaseDateTime(diagnosis.recordedAt),
-                          },
-                        ]}
-                      />
+                        <CaseFields
+                          items={[
+                            { label: 'Catalog version', value: `v${diagnosis.catalogVersion}` },
+                            { label: 'Recorded by', value: diagnosis.recordedBy },
+                            {
+                              label: 'Recorded at',
+                              value: formatCaseDateTime(diagnosis.recordedAt),
+                            },
+                          ]}
+                        />
 
-                      <div className={styles.detail}>
-                        <h3>Confirmed symptoms</h3>
-                        {diagnosis.confirmedSymptomIds.length > 0 ? (
-                          <ul>
-                            {diagnosis.confirmedSymptomIds.map((id) => {
-                              const symptom = confirmedSymptoms.find(
-                                (item) => item.id === id,
-                              )
-                              return <li key={id}>{symptom?.name ?? id}</li>
-                            })}
-                          </ul>
-                        ) : (
-                          <p>No symptoms were selected.</p>
-                        )}
-                      </div>
+                        <div>
+                          <h3 className={sharedStyles.subheading}>Confirmed symptoms</h3>
+                          {diagnosis.confirmedSymptomIds.length > 0 ? (
+                            <div className={sharedStyles.chips}>
+                              {diagnosis.confirmedSymptomIds.map((id) => {
+                                const symptom = confirmedSymptoms.find((item) => item.id === id)
+                                return (
+                                  <Badge key={id} tone="neutral">
+                                    {symptom?.name ?? id}
+                                  </Badge>
+                                )
+                              })}
+                            </div>
+                          ) : (
+                            <p className={sharedStyles.note}>No symptoms were selected.</p>
+                          )}
+                        </div>
 
-                      <div className={styles.detail}>
-                        <h3>Clinical findings</h3>
-                        <p>{diagnosis.clinicalFindings}</p>
-                      </div>
+                        <div>
+                          <h3 className={sharedStyles.subheading}>Clinical findings</h3>
+                          <p className={sharedStyles.note}>{diagnosis.clinicalFindings}</p>
+                        </div>
 
-                      <div className={styles.detail}>
-                        <h3>Recommended action</h3>
-                        <p>{diagnosis.recommendedAction}</p>
+                        <div>
+                          <h3 className={sharedStyles.subheading}>Recommended action</h3>
+                          <p className={sharedStyles.note}>{diagnosis.recommendedAction}</p>
+                        </div>
                       </div>
                     </Card>
 
@@ -168,10 +191,10 @@ export function ConfirmDiagnosisPage() {
                             },
                           ]}
                         />
-                        <div className={styles.detail}>
-                          <h3>Notes</h3>
-                          <p>{caseRecord.followUpPlan.notes ?? NO_NOTES_LABEL}</p>
-                        </div>
+                        <h3 className={sharedStyles.subheading}>Notes</h3>
+                        <p className={sharedStyles.note}>
+                          {caseRecord.followUpPlan.notes ?? NO_NOTES_LABEL}
+                        </p>
                       </Card>
                     )}
                   </div>

@@ -7,18 +7,19 @@ import {
   Card,
   EmptyState,
   PageHeader,
+  usePageBreadcrumbs,
   useToast,
 } from '@/shared/components'
 import type { PendingReferralSummary } from '../../domain/models'
 import { canLinkReferral } from '../../domain/rules'
-import { CasesQueryBoundary } from '../components/badges'
+import { CaseStatusBadge, CasesQueryBoundary } from '../components/badges'
 import sharedStyles from '../components/cases.module.css'
 import {
   casesErrorText,
   casesPaths,
   formatCaseDateTime,
 } from '../components/format'
-import { CaseFields } from '../components/parts'
+import { CaseFields, CaseIdLink } from '../components/parts'
 import { useCasesActions, useCasesWorkspace } from '../services/queries'
 import styles from './styles/PendingCaseLinkPage.module.css'
 
@@ -31,6 +32,20 @@ const NOT_RECORDED_LABEL = 'Not recorded'
  */
 export function PendingCaseLinkPage() {
   const { referralId } = useParams()
+
+  usePageBreadcrumbs(
+    referralId
+      ? [
+          { label: 'Cases', to: casesPaths.dashboard },
+          { label: 'Pending Case Links', to: casesPaths.referrals },
+          { label: referralId },
+        ]
+      : [
+          { label: 'Cases', to: casesPaths.dashboard },
+          { label: 'Pending Case Links' },
+        ],
+  )
+
   const navigate = useNavigate()
   const workspaceQuery = useCasesWorkspace()
   const { linkPendingReferral } = useCasesActions()
@@ -155,20 +170,24 @@ export function PendingCaseLinkPage() {
         }
 
         const canLink = canLinkReferral(referral)
+        const suspectedDisease = referral.suspectedDiseaseId
+          ? workspace.diseases.find((item) => item.id === referral.suspectedDiseaseId)
+          : undefined
 
         return (
           <main className={sharedStyles.page}>
             <PageHeader
               title="Link Pending Referral"
-              subtitle={`Review referral ${referral.referralId}.`}
+              subtitle={`Observation ${referral.observationId} · ${referral.divisionId} (${referral.estateId})`}
               back={{
                 to: casesPaths.referrals,
                 label: 'Pending referrals',
               }}
+              actions={<CaseStatusBadge status="pending_link" />}
             />
 
             <div className={sharedStyles.decisionGrid}>
-              <Card title="Referral information">
+              <Card title="Incoming Referral Details">
                 <CaseFields
                   items={[
                     { label: 'Referral ID', value: referral.referralId },
@@ -179,33 +198,43 @@ export function PendingCaseLinkPage() {
                     { label: 'Status', value: <Badge tone="warning">Pending case link</Badge> },
                     {
                       label: 'Suspected disease',
-                      value: referral.suspectedDiseaseId ?? NOT_RECORDED_LABEL,
+                      value: suspectedDisease ? (
+                        <CaseIdLink to={casesPaths.disease(suspectedDisease.id)}>
+                          {suspectedDisease.name} ({suspectedDisease.code})
+                        </CaseIdLink>
+                      ) : (
+                        referral.suspectedDiseaseId ?? NOT_RECORDED_LABEL
+                      ),
                     },
                   ]}
                 />
               </Card>
 
-              <Card title="Create case">
+              <Card title="Link Referral">
                 <div className={styles.actionContent}>
                   <div className={sharedStyles.diseaseBox}>
                     <span className={sharedStyles.sectionEyebrow}>
                       Case linkage · {referral.referralId}
                     </span>
                     <p className={sharedStyles.note}>
-                      Linking this referral creates a Case record for the Disease Expert to review and diagnose.
+                      Creates an expert Case record for {referral.referralId} ({referral.observationId}) and moves it to Awaiting Diagnosis.
                     </p>
                   </div>
 
-                  <Button
-                    fullWidth
-                    icon="link"
-                    loading={linkPendingReferral.isPending}
-                    loadingLabel="Creating case..."
-                    disabled={!canLink || linkPendingReferral.isPending}
-                    onClick={() => void handleLink(referral)}
-                  >
-                    Link referral to case
-                  </Button>
+                  <div className={sharedStyles.actionsInline}>
+                    <ButtonLink variant="secondary" to={casesPaths.referrals}>
+                      Cancel
+                    </ButtonLink>
+                    <Button
+                      icon="link"
+                      loading={linkPendingReferral.isPending}
+                      loadingLabel="Creating case..."
+                      disabled={!canLink || linkPendingReferral.isPending}
+                      onClick={() => void handleLink(referral)}
+                    >
+                      Link referral to case
+                    </Button>
+                  </div>
 
                   {!canLink && (
                     <p className={sharedStyles.note}>

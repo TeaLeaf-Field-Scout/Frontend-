@@ -3,7 +3,8 @@ import { createFixtureCasesAdapter } from '@/features/cases/fixtures'
 import { createHttpCasesAdapter } from '@/features/cases/http'
 import { createHttpClient } from '@/shared/api'
 
-const demo = import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
+const useLiveCasesApi = import.meta.env.VITE_CASES_API === 'true'
+const demo = !useLiveCasesApi && import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
 
 const httpClient = createHttpClient({
   baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
@@ -11,7 +12,7 @@ const httpClient = createHttpClient({
   getAccessToken: () => null,
 })
 
-const adapter = demo ? createFixtureCasesAdapter() : createHttpCasesAdapter(httpClient)
+const adapter = useLiveCasesApi || !demo ? createHttpCasesAdapter(httpClient) : createFixtureCasesAdapter()
 
 export const casesServices = {
   useCases: createCasesUseCases(adapter),

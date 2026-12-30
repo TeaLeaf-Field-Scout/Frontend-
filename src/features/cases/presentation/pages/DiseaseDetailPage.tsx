@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
+import { EvidenceImage } from '@/features/capture'
 
 import {
   Badge,
@@ -9,7 +10,7 @@ import {
   Modal,
   PageHeader,
   TextAreaField,
-  TextField,
+  usePageBreadcrumbs,
 } from '@/shared/components'
 
 import { newIdempotencyKey } from '@/shared/api'
@@ -18,6 +19,7 @@ import type { DiseaseId } from '@/shared/types'
 import type {
   CatalogDiseaseDetail,
   CasesWorkspace,
+  DiseaseReferenceImage,
   DiseaseSymptom,
 } from '../../domain/models'
 
@@ -26,23 +28,18 @@ import {
   casesErrorText,
   formatCaseDateTime,
 } from '../components/format'
-import {
-  parseReferenceImages,
-  parseSymptoms,
-  serializeReferenceImages,
-  serializeSymptoms,
-} from '../components/catalogFormat'
 
 import {
   CatalogStatusBadge,
   CasesQueryBoundary,
   CaseStatusBadge,
 } from '../components/badges'
-
+import { DiseaseDraftFormFields } from '../components/DiseaseDraftFormFields'
 import {
-  CaseFields,
-  CaseIdLink,
-} from '../components/parts'
+  resolveDiseaseMetadata,
+  type DiseaseCategory,
+} from '../components/diseaseMetadata'
+import { CaseFields, CaseIdLink } from '../components/parts'
 
 import {
   useCatalogDisease,
@@ -59,10 +56,17 @@ const NOT_RECORDED_LABEL = 'Not recorded'
 
 /**
  * CASE-08: Disease Detail.
- * Displays the clinical profile, symptoms, linked cases and disease actions.
+ * Displays the reference image, clinical profile, diagnostic criteria, treatment guidance,
+ * symptoms, linked cases, and expert draft/deactivation actions.
  */
 export function DiseaseDetailPage() {
   const { diseaseId = '' } = useParams()
+
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Disease Catalog', to: casesPaths.catalog },
+    { label: diseaseId || 'Disease Detail' },
+  ])
 
   const diseaseQuery = useCatalogDisease(diseaseId as DiseaseId)
   const workspaceQuery = useCasesWorkspace()
@@ -74,15 +78,9 @@ export function DiseaseDetailPage() {
   return (
     <CasesQueryBoundary query={diseaseQuery} label="disease details">
       {(disease) => (
-        <CasesQueryBoundary
-          query={workspaceQuery}
-          label="Cases workspace"
-        >
+        <CasesQueryBoundary query={workspaceQuery} label="Cases workspace">
           {(workspace) => (
-            <DiseaseDetailContent
-              disease={disease}
-              workspace={workspace}
-            />
+            <DiseaseDetailContent disease={disease} workspace={workspace} />
           )}
         </CasesQueryBoundary>
       )}
@@ -90,7 +88,7 @@ export function DiseaseDetailPage() {
   )
 }
 
-/** Renders clinical profile, symptoms, linked cases, and edit/deactivate modals for a disease. */
+/** Renders clinical profile, reference plate, symptoms, linked cases, and edit/deactivate modals. */
 function DiseaseDetailContent({
   disease,
   workspace,
@@ -99,12 +97,18 @@ function DiseaseDetailContent({
   workspace: CasesWorkspace
 }) {
   const actions = useCasesActions()
+  const metadata = resolveDiseaseMetadata(disease)
 
   const [editOpen, setEditOpen] = useState(false)
   const [draftName, setDraftName] = useState('')
+  const [draftPathogen, setDraftPathogen] = useState('')
+  const [draftCategory, setDraftCategory] = useState<DiseaseCategory>('Fungal')
   const [draftSummary, setDraftSummary] = useState('')
-  const [draftSymptoms, setDraftSymptoms] = useState('')
-  const [draftImages, setDraftImages] = useState('')
+  const [draftCriteria, setDraftCriteria] = useState('')
+  const [draftTreatment, setDraftTreatment] = useState('')
+  const [selectedSymptomIds, setSelectedSymptomIds] = useState<string[]>([])
+  const [customSymptoms, setCustomSymptoms] = useState<DiseaseSymptom[]>([])
+  const [draftImages, setDraftImages] = useState<DiseaseReferenceImage[]>([])
   const [draftError, setDraftError] = useState('')
 
   const [deactivateOpen, setDeactivateOpen] = useState(false)
@@ -112,30 +116,66 @@ function DiseaseDetailContent({
   const [deactivateError, setDeactivateError] = useState('')
 
   const linkedCases = workspace.cases.filter(
-    (caseRecord) =>
-      caseRecord.diagnosis?.diseaseId === disease.id,
+    (caseRecord) => caseRecord.diagnosis?.diseaseId === disease.id,
   )
+
+  const catalogSymptoms = useMemo(() => {
+    const map = new Map<string, DiseaseSymptom>()
+    for (const item of workspace.diseases) {
+      for (const symptom of item.activeRevision.symptoms) {
+        if (!map.has(symptom.id)) map.set(symptom.id, symptom)
+      }
+    }
+    for (const symptom of disease.activeRevision.symptoms) {
+      if (!map.has(symptom.id)) map.set(symptom.id, symptom)
+    }
+    for (const symptom of customSymptoms) {
+      map.set(symptom.id, symptom)
+    }
+    return [...map.values()]
+  }, [workspace.diseases, disease.activeRevision.symptoms, customSymptoms])
+
+  const primaryImage =
+    disease.draftRevision?.referenceImages[0] ??
+    disease.activeRevision.referenceImages[0] ??
+    disease.referenceImages[0]
 
   function openEditDraft() {
     const revision = disease.draftRevision ?? disease.activeRevision
 
     setDraftName(revision.name)
+    setDraftPathogen(metadata.pathogen)
+    setDraftCategory(metadata.category)
     setDraftSummary(revision.summary)
-    setDraftSymptoms(serializeSymptoms(revision.symptoms))
-    setDraftImages(serializeReferenceImages(revision.referenceImages, true))
+    setDraftCriteria(metadata.diagnosticCriteria)
+    setDraftTreatment(metadata.treatmentGuidance)
+    setSelectedSymptomIds(revision.symptoms.map((symptom) => symptom.id))
+    setDraftImages([...revision.referenceImages])
     setDraftError('')
     setEditOpen(true)
+  }
+
+  function handleToggleSymptom(symptomId: string) {
+    setSelectedSymptomIds((current) =>
+      current.includes(symptomId)
+        ? current.filter((id) => id !== symptomId)
+        : [...current, symptomId],
+    )
+  }
+
+  function handleAddSymptom(symptom: DiseaseSymptom) {
+    setCustomSymptoms((current) => [...current, symptom])
+    setSelectedSymptomIds((current) =>
+      current.includes(symptom.id) ? current : [...current, symptom.id],
+    )
   }
 
   async function handleSaveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const symptoms = parseSymptoms(draftSymptoms)
-
-    if (symptoms.some((symptom) => !symptom.id || !symptom.name)) {
-      setDraftError('Each symptom requires an ID and a name.')
-      return
-    }
+    const chosenSymptoms = catalogSymptoms.filter((symptom) =>
+      selectedSymptomIds.includes(symptom.id),
+    )
 
     try {
       await actions.saveCatalogDraft.mutateAsync({
@@ -144,8 +184,8 @@ function DiseaseDetailContent({
         diseaseId: disease.id,
         name: draftName.trim(),
         summary: draftSummary.trim(),
-        symptoms,
-        referenceImages: parseReferenceImages(draftImages, disease.id, true),
+        symptoms: chosenSymptoms,
+        referenceImages: draftImages,
       })
 
       setEditOpen(false)
@@ -181,12 +221,12 @@ function DiseaseDetailContent({
     <main className={sharedStyles.page}>
       <PageHeader
         title={disease.name}
-        subtitle={`Disease Catalog · ${disease.code}`}
+        subtitle={`Disease Catalog · ${disease.code} · ${metadata.pathogen}`}
         back={{
           to: casesPaths.catalog,
           label: 'Disease Catalog',
         }}
-        actions={
+        actions={(
           <div className={sharedStyles.actionsInline}>
             <CatalogStatusBadge status={disease.status} />
 
@@ -207,19 +247,55 @@ function DiseaseDetailContent({
               </Button>
             )}
           </div>
-        }
+        )}
       />
 
       <div className={sharedStyles.splitWideLeft}>
         <div className={sharedStyles.stack}>
           <Card title="Clinical Profile">
             <div className={sharedStyles.stack}>
-              <div className={sharedStyles.diseaseBox}>
+              <div
+                className={
+                  disease.status === ACTIVE_DISEASE_STATUS
+                    ? `${sharedStyles.diseaseBox} ${sharedStyles.diseaseBoxConfirmed}`
+                    : sharedStyles.diseaseBox
+                }
+              >
                 <span className={sharedStyles.sectionEyebrow}>
                   {disease.code} · Revision {disease.activeRevision.revisionId}
                 </span>
-                <p className={sharedStyles.note}>
-                  {disease.activeRevision.summary}
+                <p className={sharedStyles.diseaseTitle}>{disease.name}</p>
+                <div className={sharedStyles.chips}>
+                  <Badge tone={metadata.category === 'Algal' ? 'teal' : 'neutral'}>
+                    {metadata.category}
+                  </Badge>
+                  <Badge tone="neutral">{metadata.pathogen}</Badge>
+                  <Badge tone="neutral">v{disease.activeRevision.versionNumber}</Badge>
+                  {disease.draftRevision && (
+                    <Badge tone="warning">Draft revision available</Badge>
+                  )}
+                </div>
+                <p className={sharedStyles.note}>{disease.activeRevision.summary}</p>
+              </div>
+
+              <div className={sharedStyles.referenceImageFrame}>
+                <span className={sharedStyles.sectionEyebrow}>Reference Image</span>
+                {primaryImage ? (
+                  <img
+                    src={primaryImage.url}
+                    alt={primaryImage.caption ?? `${disease.name} reference`}
+                    className={sharedStyles.referenceImage}
+                  />
+                ) : (
+                  <EvidenceImage
+                    evidence={{
+                      imageId: `${disease.code}-REF`,
+                      altText: `Botanical reference plate for ${disease.name}`,
+                    }}
+                  />
+                )}
+                <p className={sharedStyles.caption}>
+                  {primaryImage?.caption ?? metadata.referenceCaption}
                 </p>
               </div>
 
@@ -227,28 +303,24 @@ function DiseaseDetailContent({
                 items={[
                   { label: 'Disease ID', value: disease.id },
                   { label: 'Code', value: disease.code },
-                  {
-                    label: 'Version',
-                    value: disease.activeRevision.versionNumber,
-                  },
-                  {
-                    label: 'Revision',
-                    value: disease.activeRevision.revisionId,
-                  },
+                  { label: 'Version', value: disease.activeRevision.versionNumber },
+                  { label: 'Revision', value: disease.activeRevision.revisionId },
                   {
                     label: 'Updated',
-                    value: formatCaseDateTime(
-                      disease.activeRevision.updatedAt,
-                    ),
+                    value: formatCaseDateTime(disease.activeRevision.updatedAt),
                   },
                 ]}
               />
 
-              {disease.draftRevision && (
-                <div>
-                  <Badge tone="warning">Draft revision available</Badge>
-                </div>
-              )}
+              <div>
+                <h3 className={sharedStyles.subheading}>Diagnostic criteria</h3>
+                <p className={sharedStyles.note}>{metadata.diagnosticCriteria}</p>
+              </div>
+
+              <div>
+                <h3 className={sharedStyles.subheading}>Treatment & management</h3>
+                <p className={sharedStyles.note}>{metadata.treatmentGuidance}</p>
+              </div>
             </div>
           </Card>
 
@@ -257,18 +329,14 @@ function DiseaseDetailContent({
               caption="Disease symptoms"
               rows={disease.activeRevision.symptoms}
               rowKey={(row) => row.id}
-              empty="No symptoms are recorded for this disease."
+              empty={(
+                <p className={sharedStyles.emptyTableMessage}>
+                  No symptoms are recorded for this disease.
+                </p>
+              )}
               columns={[
-                {
-                  id: 'id',
-                  header: 'Symptom ID',
-                  cell: (row) => row.id,
-                },
-                {
-                  id: 'name',
-                  header: 'Symptom',
-                  cell: (row) => row.name,
-                },
+                { id: 'id', header: 'Symptom ID', cell: (row) => row.id },
+                { id: 'name', header: 'Symptom', cell: (row) => row.name },
                 {
                   id: 'description',
                   header: 'Description',
@@ -284,35 +352,29 @@ function DiseaseDetailContent({
             caption="Cases linked to this disease"
             rows={linkedCases}
             rowKey={(row) => row.id}
-            empty="No diagnosed Cases are linked to this disease."
+            empty={(
+              <p className={sharedStyles.emptyTableMessage}>
+                No diagnosed Cases are linked to this disease.
+              </p>
+            )}
             columns={[
               {
                 id: 'case',
                 header: 'Case ID',
                 cell: (row) => (
-                  <CaseIdLink to={casesPaths.case(row.id)}>
-                    {row.id}
-                  </CaseIdLink>
+                  <CaseIdLink to={casesPaths.case(row.id)}>{row.id}</CaseIdLink>
                 ),
               },
-              {
-                id: 'division',
-                header: 'Division',
-                cell: (row) => row.divisionId,
-              },
+              { id: 'division', header: 'Division', cell: (row) => row.divisionId },
               {
                 id: 'severity',
                 header: 'Severity',
-                cell: (row) => (
-                  row.diagnosis?.severity ?? NOT_RECORDED_LABEL
-                ),
+                cell: (row) => row.diagnosis?.severity ?? NOT_RECORDED_LABEL,
               },
               {
                 id: 'status',
                 header: 'Status',
-                cell: (row) => (
-                  <CaseStatusBadge status={row.status} />
-                ),
+                cell: (row) => <CaseStatusBadge status={row.status} />,
               },
             ]}
           />
@@ -321,11 +383,11 @@ function DiseaseDetailContent({
 
       <Modal
         open={editOpen}
-        title="Edit Disease Draft"
+        title={`Edit Disease · ${disease.code}`}
         description="Update the draft revision. The active revision remains unchanged until publication."
         onClose={() => setEditOpen(false)}
         size="large"
-        footer={
+        footer={(
           <>
             <Button
               variant="secondary"
@@ -343,7 +405,7 @@ function DiseaseDetailContent({
               Save Draft
             </Button>
           </>
-        }
+        )}
       >
         <form
           id="disease-detail-draft-form"
@@ -356,35 +418,26 @@ function DiseaseDetailContent({
             </p>
           )}
 
-          <TextField
-            label="Disease name"
-            value={draftName}
-            onChange={(event) => setDraftName(event.target.value)}
-            required
-          />
-
-          <TextAreaField
-            label="Clinical summary"
-            value={draftSummary}
-            onChange={(event) => setDraftSummary(event.target.value)}
-            required
-            rows={3}
-          />
-
-          <TextAreaField
-            label="Symptoms"
-            value={draftSymptoms}
-            onChange={(event) => setDraftSymptoms(event.target.value)}
-            rows={5}
-            hint="One symptom per line: ID | Name | Description"
-          />
-
-          <TextAreaField
-            label="Reference images"
-            value={draftImages}
-            onChange={(event) => setDraftImages(event.target.value)}
-            rows={3}
-            hint="One image per line: ID | URL | Caption"
+          <DiseaseDraftFormFields
+            name={draftName}
+            onNameChange={setDraftName}
+            pathogen={draftPathogen}
+            onPathogenChange={setDraftPathogen}
+            category={draftCategory}
+            onCategoryChange={setDraftCategory}
+            summary={draftSummary}
+            onSummaryChange={setDraftSummary}
+            diagnosticCriteria={draftCriteria}
+            onDiagnosticCriteriaChange={setDraftCriteria}
+            treatment={draftTreatment}
+            onTreatmentChange={setDraftTreatment}
+            availableSymptoms={catalogSymptoms}
+            selectedSymptomIds={selectedSymptomIds}
+            onToggleSymptom={handleToggleSymptom}
+            onAddSymptom={handleAddSymptom}
+            referenceImages={draftImages}
+            onReferenceImagesChange={setDraftImages}
+            canUploadReferenceImage
           />
         </form>
       </Modal>
@@ -394,7 +447,7 @@ function DiseaseDetailContent({
         title="Deactivate disease"
         description={`Deactivate ${disease.name}? It will no longer be selectable for new diagnoses.`}
         onClose={() => setDeactivateOpen(false)}
-        footer={
+        footer={(
           <>
             <Button
               variant="secondary"
@@ -413,7 +466,7 @@ function DiseaseDetailContent({
               Confirm Deactivation
             </Button>
           </>
-        }
+        )}
       >
         <form
           id="deactivate-disease-form"

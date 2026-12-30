@@ -17,11 +17,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   padding: 16px 18px;
-  border: 1px solid var(--tl-border-subtle, #dce5dd);
-  border-top: 3px solid var(--tl-primary-500, #2e7d32);
+  border: 1px solid var(--tl-border-subtle, #e3e8e2);
   border-radius: 12px;
   background: var(--tl-surface, #ffffff);
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
 }
 
 .chatCard {
@@ -36,9 +34,9 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 10px 14px;
-  border-left: 3px solid var(--tl-primary-500, #2e7d32);
+  border: 1px solid var(--tl-border-subtle, #e3e8e2);
   border-radius: 8px;
-  background: var(--tl-primary-50, #f1f7f2);
+  background: var(--tl-surface-subtle, #f7f9f8);
 }
 
 .advisoryNotice p {

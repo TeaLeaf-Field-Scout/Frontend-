@@ -10,12 +10,14 @@ import {
   PageHeader,
   SelectField,
   Toggle,
+  usePageBreadcrumbs,
 } from '@/shared/components'
 
 import { canRecordDiagnosis } from '../../domain/rules'
 import { casesPaths, formatCaseDateTime } from '../components/format'
 import { CasesQueryBoundary } from '../components/badges'
-import { CaseFields } from '../components/parts'
+import { resolveDiseaseMetadata } from '../components/diseaseMetadata'
+import { CaseFields, CaseIdLink } from '../components/parts'
 import { useCaseRecord, useCasesWorkspace } from '../services/queries'
 
 import sharedStyles from '../components/cases.module.css'
@@ -32,25 +34,38 @@ const TRANSFORM_TRANSITION = 'transform 150ms ease'
 
 /**
  * CASE-04: Linked Evidence.
- * Displays observation metadata, image comparison controls, and disease catalog reference.
+ * Side-by-side field observation viewer and Disease Catalog reference comparator.
  */
 export function CaseEvidencePage() {
-  const { caseId } = useParams()
+  const { caseId = '' } = useParams()
 
-  const caseQuery = useCaseRecord(caseId ?? '')
+  usePageBreadcrumbs([
+    { label: 'Cases', to: casesPaths.dashboard },
+    { label: 'Assigned Cases', to: casesPaths.assigned },
+    { label: caseId || 'Case', to: casesPaths.case(caseId) },
+    { label: 'Linked Evidence' },
+  ])
+
+  const caseQuery = useCaseRecord(caseId)
   const workspaceQuery = useCasesWorkspace()
 
   const [selectedDiseaseId, setSelectedDiseaseId] = useState('')
   const [zoom, setZoom] = useState(DEFAULT_ZOOM)
+  const [referenceZoom, setReferenceZoom] = useState(DEFAULT_ZOOM)
   const [rotation, setRotation] = useState(0)
   const [syncZoom, setSyncZoom] = useState(true)
 
   function adjustZoom(delta: number) {
-    setZoom((current) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current + delta)))
+    setZoom((current) => {
+      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current + delta))
+      if (syncZoom) setReferenceZoom(next)
+      return next
+    })
   }
 
   function resetView() {
     setZoom(DEFAULT_ZOOM)
+    setReferenceZoom(DEFAULT_ZOOM)
     setRotation(0)
   }
 
@@ -73,6 +88,9 @@ export function CaseEvidencePage() {
               (disease) => disease.id === selectedDiseaseId,
             )
             const displayedDisease = selectedDisease ?? workspace.diseases[0]
+            const diseaseMeta = displayedDisease
+              ? resolveDiseaseMetadata(displayedDisease)
+              : undefined
 
             return (
               <main className={sharedStyles.page}>
@@ -125,7 +143,9 @@ export function CaseEvidencePage() {
                     <Button
                       variant="secondary"
                       icon="rotate"
-                      onClick={() => setRotation((current) => (current + ROTATION_STEP) % FULL_ROTATION)}
+                      onClick={() =>
+                        setRotation((current) => (current + ROTATION_STEP) % FULL_ROTATION)
+                      }
                     >
                       Rotate
                     </Button>
@@ -146,26 +166,30 @@ export function CaseEvidencePage() {
                 </div>
 
                 <div className={sharedStyles.compareGrid}>
-                  <Card title="Observation information">
-                    <CaseFields
-                      items={[
-                        { label: 'Observation ID', value: caseRecord.observationId },
-                        { label: 'Referral ID', value: caseRecord.referralId },
-                        { label: 'Estate', value: caseRecord.estateId },
-                        { label: 'Division', value: caseRecord.divisionId },
-                      ]}
-                    />
+                  <Card title={`Field Evidence · ${caseRecord.observationId}`}>
+                    <div className={sharedStyles.evidenceViewport}>
+                      <div
+                        className={styles.evidenceStatus}
+                        style={{
+                          transform: `scale(${zoom / DEFAULT_ZOOM}) rotate(${rotation}deg)`,
+                          transformOrigin: 'center center',
+                          transition: TRANSFORM_TRANSITION,
+                        }}
+                      >
+                        <Badge tone="warning">Evidence unavailable</Badge>
+                        <p className={sharedStyles.note}>Evidence image unavailable.</p>
+                      </div>
+                    </div>
 
-                    <div
-                      className={styles.evidenceStatus}
-                      style={{
-                        transform: `scale(${zoom / DEFAULT_ZOOM}) rotate(${rotation}deg)`,
-                        transformOrigin: 'center center',
-                        transition: TRANSFORM_TRANSITION,
-                      }}
-                    >
-                      <Badge tone="warning">Evidence unavailable</Badge>
-                      <p className={sharedStyles.note}>Evidence image unavailable.</p>
+                    <div className={sharedStyles.evidenceMeta}>
+                      <CaseFields
+                        items={[
+                          { label: 'Observation ID', value: caseRecord.observationId },
+                          { label: 'Referral ID', value: caseRecord.referralId },
+                          { label: 'Estate', value: caseRecord.estateId },
+                          { label: 'Division', value: caseRecord.divisionId },
+                        ]}
+                      />
                     </div>
 
                     <EmptyState
@@ -175,36 +199,68 @@ export function CaseEvidencePage() {
                     />
                   </Card>
 
-                  <Card title="Disease catalog comparator">
+                  <Card
+                    title="Disease catalog comparator"
+                    action={
+                      displayedDisease ? (
+                        <CaseIdLink to={casesPaths.disease(displayedDisease.id)}>
+                          Open disease →
+                        </CaseIdLink>
+                      ) : undefined
+                    }
+                  >
                     {displayedDisease ? (
                       <div className={styles.diseaseDetails}>
-                        <div className={sharedStyles.diseaseBox}>
-                          <span className={sharedStyles.sectionEyebrow}>
-                            Catalog reference · {displayedDisease.code}
-                          </span>
-                          <div className={styles.diseaseHeading}>
-                            <h3 className={sharedStyles.diseaseTitle}>
-                              {displayedDisease.name}
-                            </h3>
-                            <Badge
-                              tone={
-                                displayedDisease.status === ACTIVE_DISEASE_STATUS
-                                  ? 'success'
-                                  : 'neutral'
-                              }
-                            >
-                              {displayedDisease.status}
-                            </Badge>
+                        <div className={sharedStyles.evidenceViewport}>
+                          <div
+                            className={sharedStyles.diseaseBox}
+                            style={{
+                              transform: `scale(${(syncZoom ? zoom : referenceZoom) / DEFAULT_ZOOM})`,
+                              transformOrigin: 'center center',
+                              transition: TRANSFORM_TRANSITION,
+                            }}
+                          >
+                            <span className={sharedStyles.sectionEyebrow}>
+                              Catalog reference · {displayedDisease.code}
+                            </span>
+                            <div className={styles.diseaseHeading}>
+                              <h3 className={sharedStyles.diseaseTitle}>
+                                {displayedDisease.name}
+                              </h3>
+                              <Badge
+                                tone={
+                                  displayedDisease.status === ACTIVE_DISEASE_STATUS
+                                    ? 'success'
+                                    : 'neutral'
+                                }
+                              >
+                                {displayedDisease.status}
+                              </Badge>
+                            </div>
+                            {diseaseMeta && (
+                              <div className={sharedStyles.chips}>
+                                <Badge tone={diseaseMeta.category === 'Algal' ? 'teal' : 'neutral'}>
+                                  {diseaseMeta.category}
+                                </Badge>
+                                <Badge tone="neutral">{diseaseMeta.pathogen}</Badge>
+                                <Badge tone="neutral">
+                                  v{displayedDisease.activeRevision.versionNumber}
+                                </Badge>
+                              </div>
+                            )}
+                            <p className={styles.summary}>
+                              {displayedDisease.activeRevision.summary}
+                            </p>
                           </div>
-                          <p className={styles.summary}>
-                            {displayedDisease.activeRevision.summary}
-                          </p>
                         </div>
 
                         <CaseFields
                           items={[
                             { label: 'Disease ID', value: displayedDisease.id },
-                            { label: 'Revision', value: displayedDisease.activeRevision.revisionId },
+                            {
+                              label: 'Revision',
+                              value: displayedDisease.activeRevision.revisionId,
+                            },
                             {
                               label: 'Catalog version',
                               value: displayedDisease.activeRevision.versionNumber,

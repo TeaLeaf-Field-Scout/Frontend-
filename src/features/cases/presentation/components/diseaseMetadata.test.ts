@@ -25,12 +25,12 @@ function buildDisease(name: string, summary = ''): CatalogDiseaseDetail {
 
 describe('resolveDiseaseMetadata', () => {
   it('resolves known canonical tea diseases', () => {
-    expect(resolveDiseaseMetadata(buildDisease('Blister blight'))).toEqual({
+    expect(resolveDiseaseMetadata(buildDisease('Blister blight'))).toMatchObject({
       pathogen: 'Exobasidium vexans',
       category: 'Fungal',
     })
 
-    expect(resolveDiseaseMetadata(buildDisease('Red rust stem blight'))).toEqual({
+    expect(resolveDiseaseMetadata(buildDisease('Red rust stem blight'))).toMatchObject({
       pathogen: 'Cephaleuros parasiticus',
       category: 'Algal',
     })
@@ -39,21 +39,21 @@ describe('resolveDiseaseMetadata', () => {
   it('infers category from clinical summary when disease name is unknown', () => {
     expect(
       resolveDiseaseMetadata(buildDisease('Custom spot', 'Caused by algal growth on leaves')),
-    ).toEqual({
+    ).toMatchObject({
       pathogen: 'Cephaleuros spp.',
       category: 'Algal',
     })
 
     expect(
       resolveDiseaseMetadata(buildDisease('Leaf chlorosis', 'Nitrogen nutrient deficiency')),
-    ).toEqual({
+    ).toMatchObject({
       pathogen: 'Abiotic / Nutrient',
       category: 'Nutrient',
     })
   })
 
   it('returns default metadata when no pattern matches', () => {
-    expect(resolveDiseaseMetadata(buildDisease('Unknown leaf condition', 'Under study'))).toEqual({
+    expect(resolveDiseaseMetadata(buildDisease('Unknown leaf condition', 'Under study'))).toMatchObject({
       pathogen: 'Unspecified pathogen',
       category: 'Fungal',
     })

@@ -9,6 +9,7 @@ import {
   Modal,
   PageHeader,
   SearchInput,
+  SelectField,
   Tabs,
   TextAreaField,
   TextField,
@@ -21,6 +22,7 @@ import { newIdempotencyKey } from '@/shared/api'
 import type {
   CatalogDiseaseDetail,
   CatalogVersionSummary,
+  DiseaseReferenceImage,
   DiseaseSymptom,
   CasesWorkspace,
 } from '../../domain/models'
@@ -32,17 +34,12 @@ import {
   casesPaths,
   formatCaseDateTime,
 } from '../components/format'
-import {
-  parseReferenceImages,
-  parseSymptoms,
-  serializeReferenceImages,
-  serializeSymptoms,
-} from '../components/catalogFormat'
 
 import {
   CatalogStatusBadge,
   CasesQueryBoundary,
 } from '../components/badges'
+import { DiseaseDraftFormFields } from '../components/DiseaseDraftFormFields'
 import {
   resolveDiseaseMetadata,
   type DiseaseCategory,
@@ -125,10 +122,21 @@ function DiseaseCatalogContent({
   const [draftOpen, setDraftOpen] = useState(false)
   const [draftDiseaseId, setDraftDiseaseId] = useState('')
   const [draftName, setDraftName] = useState('')
+  const [draftPathogen, setDraftPathogen] = useState('')
+  const [draftCategory, setDraftCategory] = useState<DiseaseCategory>('Fungal')
   const [draftSummary, setDraftSummary] = useState('')
-  const [draftSymptoms, setDraftSymptoms] = useState('')
-  const [draftImages, setDraftImages] = useState('')
+  const [draftCriteria, setDraftCriteria] = useState('')
+  const [draftTreatment, setDraftTreatment] = useState('')
+  const [selectedSymptomIds, setSelectedSymptomIds] = useState<string[]>([])
+  const [customSymptoms, setCustomSymptoms] = useState<DiseaseSymptom[]>([])
+  const [editedSymptoms, setEditedSymptoms] = useState<Record<string, DiseaseSymptom>>({})
+  const [draftImages, setDraftImages] = useState<DiseaseReferenceImage[]>([])
   const [draftError, setDraftError] = useState('')
+
+  const [symptomModalOpen, setSymptomModalOpen] = useState(false)
+  const [editingSymptomId, setEditingSymptomId] = useState<string | null>(null)
+  const [symptomNameInput, setSymptomNameInput] = useState('')
+  const [symptomDescriptionInput, setSymptomDescriptionInput] = useState('')
 
   const [publishOpen, setPublishOpen] = useState(false)
   const [releaseNotes, setReleaseNotes] = useState('')
@@ -181,11 +189,13 @@ function DiseaseCatalogContent({
     status: (row) => row.status,
   })
 
-  const symptomRows = useMemo(() => {
+  const allSymptoms = useMemo(() => {
     const unique = new Map<string, SymptomRow>()
 
     for (const disease of workspace.diseases) {
       for (const symptom of disease.symptoms) {
+        const override = editedSymptoms[symptom.id]
+        const resolved = override ?? symptom
         const existing = unique.get(symptom.id)
 
         if (existing) {
@@ -194,21 +204,35 @@ function DiseaseCatalogContent({
           }
         } else {
           unique.set(symptom.id, {
-            ...symptom,
+            ...resolved,
             diseaseNames: [disease.name],
           })
         }
       }
     }
 
+    for (const symptom of customSymptoms) {
+      const resolved = editedSymptoms[symptom.id] ?? symptom
+      if (!unique.has(symptom.id)) {
+        unique.set(symptom.id, {
+          ...resolved,
+          diseaseNames: [],
+        })
+      }
+    }
+
+    return [...unique.values()]
+  }, [workspace.diseases, customSymptoms, editedSymptoms])
+
+  const symptomRows = useMemo(() => {
     const query = search.trim().toLowerCase()
 
-    return [...unique.values()].filter((symptom) =>
+    return allSymptoms.filter((symptom) =>
       `${symptom.id} ${symptom.name} ${symptom.description ?? ''}`
         .toLowerCase()
         .includes(query),
     )
-  }, [workspace.diseases, search])
+  }, [allSymptoms, search])
 
   function openDraft(disease?: CatalogDiseaseDetail) {
     const target = disease ?? workspace.diseases.find(
@@ -222,14 +246,85 @@ function DiseaseCatalogContent({
     }
 
     const revision = target.draftRevision ?? target.activeRevision
+    const meta = resolveDiseaseMetadata(target)
 
     setDraftDiseaseId(target.id)
     setDraftName(revision.name)
+    setDraftPathogen(meta.pathogen)
+    setDraftCategory(meta.category)
     setDraftSummary(revision.summary)
-    setDraftSymptoms(serializeSymptoms(revision.symptoms))
-    setDraftImages(serializeReferenceImages(revision.referenceImages))
+    setDraftCriteria(meta.diagnosticCriteria)
+    setDraftTreatment(meta.treatmentGuidance)
+    setSelectedSymptomIds(revision.symptoms.map((symptom) => symptom.id))
+    setDraftImages([...revision.referenceImages])
     setDraftError('')
     setDraftOpen(true)
+  }
+
+  function handleToggleSymptom(symptomId: string) {
+    setSelectedSymptomIds((current) =>
+      current.includes(symptomId)
+        ? current.filter((id) => id !== symptomId)
+        : [...current, symptomId],
+    )
+  }
+
+  function handleAddSymptom(symptom: DiseaseSymptom) {
+    setCustomSymptoms((current) => [...current, symptom])
+    setSelectedSymptomIds((current) =>
+      current.includes(symptom.id) ? current : [...current, symptom.id],
+    )
+  }
+
+  function openSymptomModal(symptom?: SymptomRow) {
+    if (symptom) {
+      setEditingSymptomId(symptom.id)
+      setSymptomNameInput(symptom.name)
+      setSymptomDescriptionInput(symptom.description ?? '')
+    } else {
+      setEditingSymptomId(null)
+      setSymptomNameInput('')
+      setSymptomDescriptionInput('')
+    }
+    setSymptomModalOpen(true)
+  }
+
+  function handleSaveSymptom(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmedName = symptomNameInput.trim()
+    if (!trimmedName) return
+
+    if (editingSymptomId) {
+      setEditedSymptoms((current) => ({
+        ...current,
+        [editingSymptomId]: {
+          id: editingSymptomId,
+          name: trimmedName,
+          ...(symptomDescriptionInput.trim()
+            ? { description: symptomDescriptionInput.trim() }
+            : {}),
+        },
+      }))
+    } else {
+      const nextIndex = allSymptoms.length + 1
+      const generatedId = `SYM-${String(nextIndex).padStart(3, '0')}`
+      const uniqueId = allSymptoms.some((item) => item.id === generatedId)
+        ? `SYM-${Date.now().toString().slice(-4)}`
+        : generatedId
+
+      setCustomSymptoms((current) => [
+        ...current,
+        {
+          id: uniqueId,
+          name: trimmedName,
+          ...(symptomDescriptionInput.trim()
+            ? { description: symptomDescriptionInput.trim() }
+            : {}),
+        },
+      ])
+    }
+
+    setSymptomModalOpen(false)
   }
 
   async function handleSaveDraft(event: FormEvent<HTMLFormElement>) {
@@ -240,14 +335,13 @@ function DiseaseCatalogContent({
       return
     }
 
-    const symptoms = parseSymptoms(draftSymptoms)
-
-    if (symptoms.some((symptom) => !symptom.id || !symptom.name)) {
-      setDraftError(
-        'Enter each symptom as ID | Name | Description.',
-      )
-      return
-    }
+    const symptoms = allSymptoms
+      .filter((symptom) => selectedSymptomIds.includes(symptom.id))
+      .map(({ id, name, description }) => ({
+        id,
+        name,
+        ...(description ? { description } : {}),
+      }))
 
     try {
       await actions.saveCatalogDraft.mutateAsync({
@@ -257,10 +351,7 @@ function DiseaseCatalogContent({
         name: draftName.trim(),
         summary: draftSummary.trim(),
         symptoms,
-        referenceImages: parseReferenceImages(
-          draftImages,
-          draftDisease.id,
-        ),
+        referenceImages: draftImages,
       })
 
       setDraftOpen(false)
@@ -460,13 +551,21 @@ function DiseaseCatalogContent({
           aria-labelledby="disease-catalog-tab-symptoms"
         >
           <Card>
-            <div className={styles.toolbar}>
+            <div className={sharedStyles.filterBar}>
               <SearchInput
                 label="Search symptoms"
                 placeholder="Search symptoms..."
+                width={SEARCH_WIDTH}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
+              <Button
+                variant="secondary"
+                icon="plus"
+                onClick={() => openSymptomModal()}
+              >
+                Add Symptom
+              </Button>
             </div>
 
             <DataTable
@@ -493,7 +592,24 @@ function DiseaseCatalogContent({
                 {
                   id: 'diseases',
                   header: 'Associated diseases',
-                  cell: (row) => row.diseaseNames.join(', '),
+                  cell: (row) =>
+                    row.diseaseNames.length > 0
+                      ? row.diseaseNames.join(', ')
+                      : 'Unassigned',
+                },
+                {
+                  id: 'actions',
+                  header: 'Action',
+                  align: 'end',
+                  cell: (row) => (
+                    <Button
+                      variant="ghost"
+                      icon="edit"
+                      onClick={() => openSymptomModal(row)}
+                    >
+                      Edit
+                    </Button>
+                  ),
                 },
               ]}
             />
@@ -592,59 +708,82 @@ function DiseaseCatalogContent({
             </p>
           )}
 
-          <label className={styles.field}>
-            Catalog disease
-            <select
-              value={draftDiseaseId}
-              onChange={(event) => {
-                const selected = workspace.diseases.find(
-                  (item) => item.id === event.target.value,
-                )
+          <SelectField
+            label="Catalog disease"
+            value={draftDiseaseId}
+            onChange={(event) => {
+              const selected = workspace.diseases.find(
+                (item) => item.id === event.target.value,
+              )
 
-                if (selected) openDraft(selected)
-              }}
+              if (selected) openDraft(selected)
+            }}
+            options={workspace.diseases.map((disease) => ({
+              value: disease.id,
+              label: `${disease.name} (${disease.code})`,
+              disabled: disease.status === 'inactive',
+            }))}
+          />
+
+          <DiseaseDraftFormFields
+            name={draftName}
+            onNameChange={setDraftName}
+            pathogen={draftPathogen}
+            onPathogenChange={setDraftPathogen}
+            category={draftCategory}
+            onCategoryChange={setDraftCategory}
+            summary={draftSummary}
+            onSummaryChange={setDraftSummary}
+            diagnosticCriteria={draftCriteria}
+            onDiagnosticCriteriaChange={setDraftCriteria}
+            treatment={draftTreatment}
+            onTreatmentChange={setDraftTreatment}
+            availableSymptoms={allSymptoms}
+            selectedSymptomIds={selectedSymptomIds}
+            onToggleSymptom={handleToggleSymptom}
+            onAddSymptom={handleAddSymptom}
+            referenceImages={draftImages}
+            onReferenceImagesChange={setDraftImages}
+            canUploadReferenceImage
+          />
+        </form>
+      </Modal>
+
+      <Modal
+        open={symptomModalOpen}
+        title={editingSymptomId ? `Edit Symptom · ${editingSymptomId}` : 'Add New Symptom'}
+        description="Maintain standardized clinical symptoms for the Disease Catalog."
+        onClose={() => setSymptomModalOpen(false)}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setSymptomModalOpen(false)}
             >
-              {workspace.diseases.map((disease) => (
-                <option
-                  key={disease.id}
-                  value={disease.id}
-                  disabled={disease.status === 'inactive'}
-                >
-                  {disease.name} ({disease.code})
-                </option>
-              ))}
-            </select>
-          </label>
-
+              Cancel
+            </Button>
+            <Button type="submit" form="symptom-editor-form">
+              {editingSymptomId ? 'Save Changes' : 'Add Symptom'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="symptom-editor-form"
+          className={styles.form}
+          onSubmit={handleSaveSymptom}
+        >
           <TextField
-            label="Disease name"
-            value={draftName}
-            onChange={(event) => setDraftName(event.target.value)}
+            label="Symptom name"
+            value={symptomNameInput}
+            onChange={(event) => setSymptomNameInput(event.target.value)}
             required
           />
-
           <TextAreaField
-            label="Clinical summary"
-            value={draftSummary}
-            onChange={(event) => setDraftSummary(event.target.value)}
-            required
+            label="Description"
+            value={symptomDescriptionInput}
+            onChange={(event) => setSymptomDescriptionInput(event.target.value)}
             rows={3}
-          />
-
-          <TextAreaField
-            label="Symptoms"
-            value={draftSymptoms}
-            onChange={(event) => setDraftSymptoms(event.target.value)}
-            rows={5}
-            hint="One symptom per line: ID | Name | Description"
-          />
-
-          <TextAreaField
-            label="Reference images"
-            value={draftImages}
-            onChange={(event) => setDraftImages(event.target.value)}
-            rows={3}
-            hint="One image URL per line: URL | Caption"
           />
         </form>
       </Modal>
