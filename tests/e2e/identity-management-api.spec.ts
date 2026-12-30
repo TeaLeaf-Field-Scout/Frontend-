@@ -239,6 +239,10 @@ for (const flow of ['estate-filter','alerts','security-states','security-pages',
       if(path==='/accounts/'+target+'/assignments/history')return respond({total:0,items:[]})
       if(path==='/audit-events'){
         const params=new URL(req.url()).searchParams
+        if(params.get('search')==='TEST-42')return respond({total:2,items:['capability_granted','capability_revoked'].map(event=>({
+          occurredAt:'2026-12-27T19:28:07Z',event,actor:null,target:'USR-213',source:'operator',actorType:'operator',
+          permission:'identity.audit.read',ticket:'TEST-42',reason:null,operator_login:'hidden-login',evidence:'hidden-evidence',
+        }))})
         const event=params.get('search')==='estate'?'estate':params.get('page')==='2'?'active':'synthetic_audit'
         return respond({total:event==='estate'?1:21,items:[{occurredAt:'2026-12-27T19:28:07Z',event,actor:admin.companyUserId,target:'USR-213'}]})
       }
@@ -745,6 +749,12 @@ for (const flow of ['estate-filter','alerts','security-states','security-pages',
       await expect(page.getByText('Account status set to active')).toBeVisible()
       await page.getByLabel('Search administrative audit log').fill('estate')
       await expect(page.getByText('Estate activity')).toBeVisible()
+      await page.getByLabel('Search administrative audit log').fill('TEST-42')
+      for(const label of ['Management permission granted','Management permission revoked'])
+        await expect(page.getByText(label,{exact:true})).toBeVisible()
+      for(const label of ['Ticket: TEST-42','identity.audit.read','Operator','Source: operator'])
+        await expect(page.getByText(label,{exact:true})).toHaveCount(2)
+      await expect(page.locator('body')).not.toContainText(/hidden-login|hidden-evidence|Reason:/)
       return
     }
     if(flow==='profile-email'){

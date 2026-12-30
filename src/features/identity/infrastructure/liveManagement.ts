@@ -67,7 +67,12 @@ const roleInfo = z.object({ version: count, role: z.enum(USER_ROLES) })
 const history = z.object({ total: count, items: z.array(z.object({ occurredAt: date, event: z.string() })) })
 const audit = history.extend({
   items: z.array(
-    z.object({ occurredAt: date, event: z.string(), actor: z.string().nullable(), target: z.string().nullable() }),
+    z.object({
+      occurredAt: date, event: z.string(), actor: z.string().nullable(), target: z.string().nullable(),
+      source: z.enum(['management', 'identity', 'operator']).optional(),
+      actorType: z.enum(['operator', 'account', 'unknown']).optional(),
+      permission: z.string().nullish(), ticket: z.string().nullish(), reason: z.string().nullish(),
+    }),
   ),
 })
 const root = '/api/v1/'

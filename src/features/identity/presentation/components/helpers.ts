@@ -99,6 +99,8 @@ export const localTime = (iso: string) => clock.format(new Date(iso))
 export const localDateTime = (iso: string) => formatDate(iso) + ' \u00b7 ' + localTime(iso)
 
 const auditLabels = new Map([
+  ['capability_granted','Management permission granted'],
+  ['capability_revoked','Management permission revoked'],
   ['create','Account creation'], ['activation_recovered','Activation recovery'], ['profile','Profile activity'], ['estate','Estate activity'], ['division','Division activity'],
   ['active','Account status set to active'], ['suspended','Account suspension'],
   ['deactivated','Account deactivation'], ['role','Role activity'], ['staff','Staff information activity'],

@@ -65,7 +65,7 @@ function AuditRecords({ live }: { live: LiveManagement }) {
     <Card title="Administrative audit log">
       <SearchInput
         label="Search administrative audit log"
-        placeholder="Search by User ID or action"
+        placeholder="User ID, action, source, permission or ticket"
         value={term}
         onChange={(e) => {
           setPage(1)
@@ -83,8 +83,16 @@ function AuditRecords({ live }: { live: LiveManagement }) {
             columns={[
               { id: 'date', header: 'Date', cell: r => formatDate(r.occurredAt) },
               { id: 'time', header: 'Time', cell: r => localTime(r.occurredAt) },
-              { id: 'event', header: 'Action', cell: (r) => auditLabel(r.event) },
-              { id: 'actor', header: 'Actor', cell: (r) => r.actor ?? '\u2014' },
+              { id: 'event', header: 'Action', cell: (r) => (
+                <>
+                  <span>{auditLabel(r.event)}</span>
+                  {r.source && <div className={styles.caption}>Source: {r.source}</div>}
+                  {r.permission && <div>{r.permission}</div>}
+                  {r.ticket && <div>Ticket: {r.ticket}</div>}
+                  {r.reason && <div>Reason: {r.reason}</div>}
+                </>
+              ) },
+              { id: 'actor', header: 'Actor', cell: (r) => r.actorType === 'operator' ? 'Operator' : r.actor ?? '\u2014' },
               { id: 'target', header: 'Target', cell: (r) => r.target ?? '\u2014' },
             ]}
           />
