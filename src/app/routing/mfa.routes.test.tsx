@@ -90,6 +90,11 @@ test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s
 })
 
 test('asks for an enrollment grant only after verified credentials and keeps it transient', async () => {
+  auth.startMfaEnrollment.mockResolvedValue({
+    qrCodeImage: null,
+    setupKey: 'synthetic-setup',
+    accountLabel: null,
+  })
   auth.signIn.mockRejectedValueOnce(
     new AppError('forbidden', 'Authorization required', {
       status: 403,
@@ -127,6 +132,7 @@ test('asks for an enrollment grant only after verified credentials and keeps it 
     enrollmentAuthorization: authorization,
   })
   expect(router.state.location.pathname).toBe('/login/mfa-setup')
+  expect(await screen.findByText('synthetic-setup')).toBeVisible()
   expect(screen.queryByLabelText('Administrator enrollment authorization')).toBeNull()
   expect(localStorage.length).toBe(0)
   expect(sessionStorage.length).toBe(0)

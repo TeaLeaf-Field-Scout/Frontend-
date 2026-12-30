@@ -24,7 +24,7 @@ const reporting = { demo: false, localReports: async () => contractPending('anal
 const title = 'TeaLeaf Field Scout'
 const navigation: RoleNavigation = {
   groups: [
-    { label: 'Overview', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
+    { label: 'Home', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
     ...(import.meta.env.DEV &&
     import.meta.env.VITE_DATA_SOURCE === 'fixtures'
     ? reviewPreviewNavigation.groups
