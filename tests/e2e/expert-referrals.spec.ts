@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const dashboard = '/dev/reviews/dashboard'
 const referrals = '/dev/reviews/referrals'
 

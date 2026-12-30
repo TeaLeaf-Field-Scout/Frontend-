@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { registerTestServer } from './fixtures.ts'
 
-const appURL = registerTestServer(test)
+const appURL = registerTestServer(test, { fixtureAuth: true })
 const queue = '/dev/reviews/corrections'
 const status = '?status=resubmitted'
 const detail = `${queue}/COR-005`
