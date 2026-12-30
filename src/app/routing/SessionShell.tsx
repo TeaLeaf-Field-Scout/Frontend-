@@ -112,6 +112,7 @@ function PersonalLayout({ admin }: { admin: boolean }) {
 export function WorkspaceHome() {
   const { session } = useSession()
   const profile = usePersonalProfile()
+  const loading = <p role="status">Loading workspace...</p>
   const context = useQuery({
     queryKey: ['identity', 'workspace', session?.user.id, session?.signedInAt],
     queryFn: async ({ signal }) => {
@@ -131,13 +132,15 @@ export function WorkspaceHome() {
     const timer = window.setTimeout(() => markExpired(deadline), Math.max(0, deadline - Date.now()))
     return () => window.clearTimeout(timer)
   }, [deadline])
+  if (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session?.source === 'fixtures' && session.user.role === 'SUPERVISOR') {
+    return <Suspense fallback={loading}><ReviewDashboard /></Suspense>
+  }
   if (context.isPending) return <p role="status">Checking workspace access...</p>
   if (context.isError) return <PageHeader title="Unable to verify workspace access"
     actions={<Button onClick={() => void context.refetch()}>Retry</Button>} />
   const { userId, role, queue, authenticationMethods } = context.data
   if (!session || userId !== session.user.id || role !== session.user.role ||
     !authenticationMethods.includes('pwd') || expiredAt === deadline) return <AccessDeniedPage />
-  const loading = <p role="status">Loading workspace...</p>
   if (role === 'REPORTING_USER') return <Suspense fallback={loading}>
     <AnalyticsContext.Provider value={reporting}><AnalyticsDashboard /></AnalyticsContext.Provider>
   </Suspense>
@@ -158,7 +161,7 @@ export function WorkspaceHome() {
 export function HomePage() {
   const { session, signOut } = useSession()
   const toast = useToast()
-  if (session?.source === 'api' && session.user.role !== 'ADMINISTRATOR') {
+  if (session && (session.source === 'api' || (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session.user.role === 'SUPERVISOR')) && session.user.role !== 'ADMINISTRATOR') {
     return <Navigate to={ROLE_HOME_PATH[session.user.role]} replace />
   }
   async function onSignOut() {

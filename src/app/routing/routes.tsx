@@ -115,8 +115,13 @@ function appRoutes(): RouteObject[] {
           } satisfies RouteHandle,
         },
 
-        ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting
-          ? (['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const).map(role => ({
+        ...(!localReporting
+          ? (import.meta.env.VITE_DATA_SOURCE === 'api'
+              ? (['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)
+              : import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
+                ? (['SUPERVISOR'] as const)
+                : ([] as const)
+            ).map(role => ({
               path: ROLE_HOME_PATH[role],
               element: <RequireRole roles={[role]}><WorkspaceHome /></RequireRole>,
             }))
