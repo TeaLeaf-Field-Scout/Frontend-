@@ -1,0 +1,58 @@
+name: Cases Module Feature CI
+
+on:
+  push:
+    branches:
+      - feature/cases-module
+    paths:
+      - "src/features/cases/**"
+      - "src/app/composition/cases.ts"
+      - "src/app/routing/casesRoutes.tsx"
+      - "src/app/routing/CasesShell.tsx"
+      - ".github/workflows/cases-module-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cases-module-feature-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-cases-module:
+    name: Typecheck, Lint, Test & Build (Cases Module)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint (Cases module files)
+        run: >-
+          npx eslint
+          src/features/cases
+          src/app/composition/cases.ts
+          src/app/routing/casesRoutes.tsx
+          src/app/routing/CasesShell.tsx
+
+      - name: Vitest unit tests (Cases module)
+        run: npx vitest run src/features/cases/
+
+      - name: Production build verification
+        run: npm run build
