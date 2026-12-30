@@ -5,7 +5,7 @@ import { createHttpClient } from '@/shared/api'
 
 const useLiveCasesApi = import.meta.env.VITE_CASES_API === 'true'
 const casesApiBaseUrl =
-  import.meta.env.VITE_CASES_API_BASE_URL ??
+  import.meta.env.VITE_CASES_API_URL ??
   import.meta.env.VITE_API_BASE_URL ??
   ''
 const demo = !useLiveCasesApi && import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
