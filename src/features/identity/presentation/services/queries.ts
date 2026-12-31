@@ -4,7 +4,7 @@ import type { DivisionId, EstateId, UserId } from '@/shared/types'
 import type { DivisionInput, EstateInput, ScopeChangeInput, UserInput, VersionedInput } from '../../application/ports'
 import type { ExportKind, NotificationPreferenceKey, Profile } from '../../domain/models'
 import type { ConfigurationDocument } from '../../domain/configuration'
-import { useIdentityServices } from './identityServices'
+import { useIdentityServices, type IdentityServices } from './identityServices'
 
 /** Every Identity query key starts with this, so a write can refresh all Identity screens. */
 export const IDENTITY_KEY = ['identity'] as const
@@ -27,58 +27,147 @@ export const identityKeys = {
 
 export function usePersonalProfile() {
   const { live } = useIdentityServices()
-  const { user } = useCurrentSession()
-  return useQuery({ queryKey: ['identity', 'self', user.id], enabled: !!live, retry: false, queryFn: async () => {
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({ queryKey: ['identity', 'self', user.id, signedInAt], enabled: !!live, retry: false, queryFn: async () => {
     const profile = await live!.profile()
     if (profile.companyUserId !== user.companyUserId || profile.role !== user.role) throw new Error('Session changed')
     return profile
   } })
 }
 
-export function useAdminDashboard() {
+// Shared by the directory, account views and their authorized child panels.
+export function useViewer() {
+  const { user, signedInAt } = useCurrentSession()
+  const key = ['identity', 'viewer', user.id, signedInAt] as const
+  const profile = usePersonalProfile()
+  const can = (permission: string) => profile.isSuccess && profile.data.permissions.includes(permission)
+  const editRestriction = (target: { id: string; status: string; role: string }) => {
+    if (target.id.toLowerCase() === user.id.toLowerCase()) return 'Use My Profile to manage your own account.'
+    if (target.status !== 'active') return target.status === 'pending'
+      ? 'Editing is available after account activation.' : 'Only active accounts can be edited.'
+    if (profile.isPending) return 'Checking editing access...'
+    if (profile.isError) return 'Editing access could not be verified.'
+    if (!can('identity.users.manage')) return 'Account management access is required.'
+    if (can('identity.staff.manage')) return null
+    if (target.role === 'ADMINISTRATOR') return 'Administrator roles are protected. Staff editing access is required.'
+    return can('identity.roles.manage') ? null : 'You need staff or role management access to edit this account.'
+  }
+  return { key, profile, can, editRestriction }
+}
+
+export function usePersonalAlerts(live: IdentityServices['live'], page = 1, unread = false) {
+  const { user, signedInAt } = useCurrentSession()
+  const key = ['identity', 'inbox', user.id, signedInAt] as const
+  const query = useQuery({
+    queryKey: [...key, page, unread],
+    queryFn: () => live!.alerts(page, unread),
+    enabled: !!live,
+    retry: false,
+  })
+  return { key, query }
+}
+
+export function usePersonalHistory(page = 1, security = false, enabled = true) {
+  const { live } = useIdentityServices()
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({
+    queryKey: ['identity', 'personal-history', user.id, signedInAt, page, security],
+    queryFn: async () => security ? live!.security(page) : live!.logins(page),
+    enabled: !!live && enabled,
+    retry: false,
+  })
+}
+
+export function useOwnSessions() {
+  const { live } = useIdentityServices()
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({
+    queryKey: ['identity', 'own-sessions', user.id, signedInAt],
+    enabled: !!live,
+    retry: false,
+    queryFn: async () => {
+      const [context, sessions] = await Promise.all([live!.context(), live!.sessions()])
+      const current = sessions.find(session => session.id === context.sessionId)
+      if (context.userId !== user.id || !current || Date.parse(current.expiresAt) <= Date.now()) {
+        throw new Error('Session changed')
+      }
+      return { current, sessions }
+    },
+    staleTime: query => {
+      const rows = query.state.data?.sessions
+      if (!rows) return 0
+      const expiry = Math.min(...rows.map(row => Date.parse(row.expiresAt)))
+      return Math.max(0, Math.min(30_000, expiry - query.state.dataUpdatedAt))
+    },
+    refetchInterval: query => {
+      const rows = query.state.data?.sessions
+      if (!rows || query.state.status === 'error') return false
+      return Math.max(1000, Math.min(2147483647, Math.min(...rows.map(row => Date.parse(row.expiresAt))) - Date.now()))
+    },
+  })
+}
+
+export function useAdminDashboard(enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.dashboard(), queryFn: ({ signal }) => admin.getDashboard(signal) })
+  return useQuery({ enabled, queryKey: identityKeys.dashboard(), queryFn: ({ signal }) => admin.getDashboard(signal) })
 }
 
 /** Security events reported by the source; `contract_pending` in API mode, not retried. */
-export function useSecurityAlerts() {
+export function useSecurityAlerts(enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.securityAlerts(), queryFn: ({ signal }) => admin.listSecurityAlerts(signal), retry: false })
+  return useQuery({ enabled, queryKey: identityKeys.securityAlerts(), queryFn: ({ signal }) => admin.listSecurityAlerts(signal), retry: false })
 }
 
-export function useUsers() {
+export function useUsers(enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.users(), queryFn: ({ signal }) => admin.listUsers(signal) })
+  return useQuery({ enabled, queryKey: identityKeys.users(), queryFn: ({ signal }) => admin.listUsers(signal) })
 }
 
 export function useUserDetail(userId: UserId) {
-  const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.user(userId), queryFn: ({ signal }) => admin.getUser(userId, signal) })
+  const { admin, live } = useIdentityServices()
+  return useQuery({ enabled: !live, queryKey: identityKeys.user(userId), queryFn: ({ signal }) => admin.getUser(userId, signal) })
 }
 
-export function useEstates() {
+export function useEstates(enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.estates(), queryFn: ({ signal }) => admin.listEstates(signal) })
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({ enabled, queryKey: [...identityKeys.estates(), user.id, signedInAt], queryFn: ({ signal }) => admin.listEstates(signal) })
 }
 
-export function useEstateDetail(estateId: EstateId) {
+export function useEstateDetail(estateId: EstateId, enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.estate(estateId), queryFn: ({ signal }) => admin.getEstate(estateId, signal) })
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({ enabled, queryKey: [...identityKeys.estate(estateId), user.id, signedInAt], queryFn: ({ signal }) => admin.getEstate(estateId, signal) })
 }
 
-export function useDivisions() {
-  const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.divisions(), queryFn: ({ signal }) => admin.listDivisions(signal) })
+export function useDivisions(enabled = true) {
+  const { admin, live } = useIdentityServices()
+  const { user, signedInAt } = useCurrentSession()
+  const client = useQueryClient()
+  return useQuery({
+    enabled, queryKey: [...identityKeys.divisions(), user.id, signedInAt],
+    queryFn: async ({ signal }) => {
+      if (!live) return admin.listDivisions(signal)
+      const parents = await client.fetchQuery({
+        queryKey: [...identityKeys.estates(), user.id, signedInAt],
+        queryFn: ({ signal }) => admin.listEstates(signal),
+        staleTime: 0,
+      })
+      signal.throwIfAborted()
+      return admin.listDivisions(signal, parents)
+    },
+  })
 }
 
-export function useDivisionDetail(divisionId: DivisionId) {
+export function useDivisionDetail(divisionId: DivisionId, enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.division(divisionId), queryFn: ({ signal }) => admin.getDivision(divisionId, signal) })
+  const { user, signedInAt } = useCurrentSession()
+  return useQuery({ enabled, queryKey: [...identityKeys.division(divisionId), user.id, signedInAt], queryFn: ({ signal }) => admin.getDivision(divisionId, signal) })
 }
 
-export function useDeviceSessions() {
+export function useDeviceSessions(enabled = true) {
   const { admin } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.sessions(), queryFn: ({ signal }) => admin.listDeviceSessions(signal) })
+  return useQuery({ enabled, queryKey: identityKeys.sessions(), queryFn: ({ signal }) => admin.listDeviceSessions(signal) })
 }
 
 export function useRecoveryRequest(sessionId: string) {
@@ -87,8 +176,8 @@ export function useRecoveryRequest(sessionId: string) {
 }
 
 export function useProfile(userId: UserId) {
-  const { account } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.profile(userId), queryFn: ({ signal }) => account.getProfile(userId, signal) })
+  const { account, live } = useIdentityServices()
+  return useQuery({ enabled: !live, queryKey: identityKeys.profile(userId), queryFn: ({ signal }) => account.getProfile(userId, signal) })
 }
 
 /** A mutation that refreshes every Identity query once it succeeds. */
@@ -176,9 +265,9 @@ export function useAuditLog() {
 }
 
 /** The system configuration: current version, history and open draft (contract pending in API mode). */
-export function useConfiguration() {
+export function useConfiguration(enabled = true) {
   const { configuration } = useIdentityServices()
-  return useQuery({ queryKey: identityKeys.configuration(), queryFn: ({ signal }) => configuration.getConfiguration(signal), retry: false })
+  return useQuery({ enabled, queryKey: identityKeys.configuration(), queryFn: ({ signal }) => configuration.getConfiguration(signal), retry: false })
 }
 
 export function useSaveConfigurationDraft() {

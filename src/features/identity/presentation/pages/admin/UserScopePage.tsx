@@ -1,3 +1,4 @@
+import {MembershipEditor} from './LiveManagement'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -31,7 +32,7 @@ import {
 import { QueryBoundary, StatusBadge } from '../../components/common'
 import { errorMessage, scopeLabel, useDemoWording, userPath } from '../../components/helpers'
 import { useIdentityServices } from '../../services/identityServices'
-import { useDivisions, useEstates, useUpdateUserScope, useUserDetail } from '../../services/queries'
+import { useDivisions, useEstates, useUpdateUserScope, useUserDetail, useViewer } from '../../services/queries'
 import styles from '../../components/identity.module.css'
 import scopeStyles from './UserScopePage.module.css'
 
@@ -42,10 +43,12 @@ export function UserScopePage() {
 
   const { userId = '' } = useParams()
   const detail = useUserDetail(userId)
-  const account = useQuery({ queryKey: ['identity','entry',userId], enabled: !!live, queryFn: () => live!.detail(userId) })
+  const { key, can, profile } = useViewer()
+  const organize = can('identity.organization.manage')
+  const account = useQuery({ queryKey: [...key, 'entry', userId], enabled: !!live, queryFn: () => live!.detail(userId) })
   const name = live ? account.data?.fullName : detail.data?.user.fullName
-  const estates = useEstates()
-  const divisions = useDivisions()
+  const estates = useEstates(!live)
+  const divisions = useDivisions(!live || (organize && account.isSuccess && account.data.role !== 'ADMINISTRATOR'))
   // Kept above the editor, which re-mounts when the user's version changes after a save.
   const [outcome, setOutcome] = useState<Outcome>(null)
   const [reloads, setReloads] = useState(0)
@@ -60,8 +63,8 @@ export function UserScopePage() {
       : null,
   )
   return (
-    <div className={styles.page}>
-      {live ? <QueryBoundary query={account}>{user => <>
+    <div className={styles.workspace}>
+      {live ? <QueryBoundary query={account}>{user => user.id !== userId ? <p role="alert">Account unavailable</p> : <>
         <PageHeader back={{ to: userPath(user.id), label: 'Back to user' }} title="User Scope Assignment"
           subtitle={user.companyUserId + ' · ' + ROLE_LABELS[user.role]} />
         <div className={styles.sideFirst}>
@@ -77,8 +80,9 @@ export function UserScopePage() {
             ]} />
           </Card>
           <div className={styles.stack}>
-            <Card title="Scope tree">Estate and division lists are unavailable. General assignments cannot be edited here yet.</Card>
-            {user.role === 'SUPERVISOR' && <GrantEditor key={user.id} live={live} id={user.id} labelId={user.companyUserId} />}
+            {!organize && user.role !== 'SUPERVISOR' && <p role="status">{profile.isPending ? 'Checking access...' : profile.isError ? 'Unable to verify scope access.' : 'Organization management access required.'}</p>}
+            {organize && user.role!=='ADMINISTRATOR'&&<MembershipEditor live={live} key={JSON.stringify([...key,user.id])} id={user.id} divisions={divisions.data} />}
+            {user.role === 'SUPERVISOR' && <GrantEditor active={user.status === 'active'} key={JSON.stringify([...key,user.id])} live={live} id={user.id} labelId={user.companyUserId} />}
           </div>
         </div>
       </>}</QueryBoundary> : <QueryBoundary query={detail}>

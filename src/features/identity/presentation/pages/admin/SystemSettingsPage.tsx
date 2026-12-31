@@ -1,3 +1,7 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { SelectField, TextField, Pagination } from '@/shared/components'
+import { useIdentityServices } from '../../services/identityServices'
+import type { LiveManagement } from '../../../infrastructure/liveManagement'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -25,12 +29,23 @@ import {
   type ConfigurationState,
 } from '../../../domain/configuration'
 import { errorMessage, fieldErrorsOf, useDemoWording } from '../../components/helpers'
-import { useConfiguration, useDiscardConfigurationDraft, usePublishConfiguration, useSaveConfigurationDraft } from '../../services/queries'
+import {
+  useConfiguration,
+  useDiscardConfigurationDraft,
+  usePublishConfiguration,
+  useSaveConfigurationDraft,
+} from '../../services/queries'
 import styles from '../../components/identity.module.css'
 import { SectionBoundary } from './dashboard/SectionBoundary'
 import { ConfigurationChanges } from './settings/ConfigurationChanges'
 import { ConfigurationHistoryTab } from './settings/ConfigurationHistoryTab'
-import { BusinessRulesSection, FeatureCenterSection, GeneralSection, MaintenanceSection, WorkflowSection } from './settings/SettingsSections'
+import {
+  BusinessRulesSection,
+  FeatureCenterSection,
+  GeneralSection,
+  MaintenanceSection,
+  WorkflowSection,
+} from './settings/SettingsSections'
 import settingsStyles from './settings/SystemSettings.module.css'
 
 type SettingsTab = 'general' | 'features' | 'rules' | 'workflows' | 'maintenance' | 'history'
@@ -51,48 +66,64 @@ const same = (a: ConfigurationDocument, b: ConfigurationDocument) => JSON.string
 /**
  * ID-19 System Settings: one versioned configuration, edited as a draft, validated,
  * previewed and published with a reason. Publishing and rollback each create a new
- * audited version. Nothing here evaluates a rule or switches a feature; in API mode the
- * configuration contract is pending, so nothing can be saved or published.
+ * audited version. Only versioned display preferences can be saved and published in API mode.
  */
 export function SystemSettingsPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'System Settings' }])
   const { demo } = useDemoWording()
-  const configuration = useConfiguration()
+  const { live } = useIdentityServices()
+  const configuration = useConfiguration(!live)
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
-  const tab: SettingsTab = isSettingsTab(requested) ? requested : 'general'
+  const tab: SettingsTab = isSettingsTab(requested) && (!live || requested === 'general' || requested === 'history') ? requested : 'general'
 
   return (
     <div className={styles.page}>
       <PageHeader
         title="System Settings"
-        subtitle={`General settings, feature availability, business rule templates, workflow parameters, maintenance and configuration history.${demo ? ' Demonstration data: configuration is kept in this browser tab only.' : ''}`}
+        subtitle={live ? "Display preferences and configuration history." : `General settings, feature availability, business rule templates, workflow parameters, maintenance and configuration history.${demo ? ' Demonstration data: configuration is kept in this browser tab only.' : ''}`}
       />
       <Tabs
-        items={SETTINGS_TABS}
+        items={live ? SETTINGS_TABS.filter(t => t.id === 'general' || t.id === 'history') : SETTINGS_TABS}
         value={tab}
         onChange={(next) => setParams(next === 'general' ? {} : { tab: next }, { replace: true })}
         label="System settings sections"
         idBase="settings"
       />
       <div {...tabPanelProps('settings', tab)} className={styles.stack}>
-        <SectionBoundary
-          queries={[configuration]}
-          unavailable="System configuration is not available yet: the backend configuration contract has not been approved. Nothing can be saved, published or rolled back, and no setting is shown as in effect."
-        >
-          {() => {
-            const state = configuration.data!
-            // Remount when the stored draft or version changes, so the editor starts from it.
-            const key = `${state.current.version}:${state.draft?.savedAt ?? 'none'}`
-            return tab === 'history' ? <ConfigurationHistoryTab state={state} /> : <SettingsEditor key={key} state={state} tab={tab} demo={demo} />
-          }}
-        </SectionBoundary>
+        {live && (tab === 'general' || tab === 'history') ? (
+          <DisplayPanel live={live} history={tab === 'history'} />
+        ) : (
+          <SectionBoundary
+            queries={[configuration]}
+            unavailable="This configuration section is unavailable. No changes can be made here."
+          >
+            {() => {
+              const state = configuration.data!
+              // Remount when the stored draft or version changes, so the editor starts from it.
+              const key = `${state.current.version}:${state.draft?.savedAt ?? 'none'}`
+              return tab === 'history' ? (
+                <ConfigurationHistoryTab state={state} />
+              ) : (
+                <SettingsEditor key={key} state={state} tab={tab} demo={demo} />
+              )
+            }}
+          </SectionBoundary>
+        )}
       </div>
     </div>
   )
 }
 
-function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: Exclude<SettingsTab, 'history'>; demo: boolean }) {
+function SettingsEditor({
+  state,
+  tab,
+  demo,
+}: {
+  state: ConfigurationState
+  tab: Exclude<SettingsTab, 'history'>
+  demo: boolean
+}) {
   const toast = useToast()
   const save = useSaveConfigurationDraft()
   const discard = useDiscardConfigurationDraft()
@@ -111,17 +142,27 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
   const issues = validateConfiguration(working)
   const unsaved = !same(working, saved)
   const changes = diffConfiguration(current.document, working)
-  const canPublish = draft !== null && draft.baseVersion === current.version && !unsaved && issues.length === 0 && changes.length > 0
+  const canPublish =
+    draft !== null && draft.baseVersion === current.version && !unsaved && issues.length === 0 && changes.length > 0
   const stale = draft !== null && draft.baseVersion !== current.version
   const sectionsWithIssues = [...new Set(issues.map((issue) => issue.section))]
 
-  const onChange = (update: (document: ConfigurationDocument) => ConfigurationDocument) => setWorking((document) => update(document))
+  const onChange = (update: (document: ConfigurationDocument) => ConfigurationDocument) =>
+    setWorking((document) => update(document))
 
   function saveDraft() {
     save.mutate(
       { document: working, baseVersion: current.version },
       {
-        onSuccess: () => toast.show({ tone: 'success', title: 'Draft saved', message: issues.length > 0 ? `${issues.length} problem(s) must be fixed before publishing.` : 'Validate and publish when ready.' }),
+        onSuccess: () =>
+          toast.show({
+            tone: 'success',
+            title: 'Draft saved',
+            message:
+              issues.length > 0
+                ? `${issues.length} problem(s) must be fixed before publishing.`
+                : 'Validate and publish when ready.',
+          }),
         onError: (error) => toast.show({ tone: 'error', title: 'Draft was not saved', message: errorMessage(error) }),
       },
     )
@@ -151,7 +192,9 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
           toast.show({
             tone: 'success',
             title: `Version ${version.version} published`,
-            message: demo ? 'Stored in this demonstration only. No rule is evaluated until the backend supports it.' : undefined,
+            message: demo
+              ? 'Stored in this demonstration only. No rule is evaluated until the backend supports it.'
+              : undefined,
           })
         },
         onError: (error) => {
@@ -170,18 +213,22 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
     <>
       {demo && (
         <Banner tone="warning" title="Demonstration mode · UI only">
-          Saved and published configuration lives in this browser tab only and is audited in the demonstration audit log. No backend receives it, no
-          business rule runs and no feature changes in production.
+          Saved and published configuration lives in this browser tab only and is audited in the demonstration audit log. No
+          backend receives it, no business rule runs and no feature changes in production.
         </Banner>
       )}
       <Card aria-label="Configuration status">
         <div className={settingsStyles.bar}>
           <div className={settingsStyles.barStatus}>
             <p className={settingsStyles.barTitle}>
-              Version {current.version} in effect{current.createdBy ? ` · published by ${current.createdBy.fullName}` : ' · baseline'} · {formatDateTime(current.createdAt)}
+              Version {current.version} in effect
+              {current.createdBy ? ` · published by ${current.createdBy.fullName}` : ' · baseline'} ·{' '}
+              {formatDateTime(current.createdAt)}
             </p>
             <p className={styles.caption} aria-live="polite">
-              {draft ? `Draft saved ${formatDateTime(draft.savedAt)}${draft.savedBy ? ` by ${draft.savedBy.fullName}` : ''}` : 'No saved draft'}
+              {draft
+                ? `Draft saved ${formatDateTime(draft.savedAt)}${draft.savedBy ? ` by ${draft.savedBy.fullName}` : ''}`
+                : 'No saved draft'}
               {unsaved ? ' · unsaved changes' : ''}
               {changes.length > 0 ? ` · ${summarizeChanges(changes)} from version ${current.version}` : ''}
             </p>
@@ -226,7 +273,11 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
                     : 'Ready to publish.'}
         </p>
         {showIssues && (
-          <Banner tone={issues.length === 0 ? 'success' : 'error'} title={issues.length === 0 ? 'No problems found' : `${issues.length} problem(s) found`} onDismiss={() => setShowIssues(false)}>
+          <Banner
+            tone={issues.length === 0 ? 'success' : 'error'}
+            title={issues.length === 0 ? 'No problems found' : `${issues.length} problem(s) found`}
+            onDismiss={() => setShowIssues(false)}
+          >
             {issues.length === 0 ? (
               'The configuration can be published once the draft is saved.'
             ) : (
@@ -241,13 +292,18 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
           </Banner>
         )}
         {!showIssues && sectionsWithIssues.length > 0 && (
-          <p className={styles.caption}>Problems in: {sectionsWithIssues.map((section: ConfigurationSection) => CONFIGURATION_SECTION_LABELS[section]).join(', ')}.</p>
+          <p className={styles.caption}>
+            Problems in:{' '}
+            {sectionsWithIssues.map((section: ConfigurationSection) => CONFIGURATION_SECTION_LABELS[section]).join(', ')}.
+          </p>
         )}
       </Card>
 
       {tab === 'general' && <GeneralSection document={working} onChange={onChange} issues={issues} />}
       {tab === 'features' && <FeatureCenterSection document={working} onChange={onChange} issues={issues} />}
-      {tab === 'rules' && <BusinessRulesSection document={working} onChange={onChange} issues={issues} versions={state.versions} />}
+      {tab === 'rules' && (
+        <BusinessRulesSection document={working} onChange={onChange} issues={issues} versions={state.versions} />
+      )}
       {tab === 'workflows' && <WorkflowSection document={working} onChange={onChange} issues={issues} />}
       {tab === 'maintenance' && <MaintenanceSection document={working} onChange={onChange} issues={issues} />}
 
@@ -258,8 +314,14 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
         onClose={() => setPreviewOpen(false)}
         size="large"
       >
-        <ConfigurationChanges changes={changes} caption={`Changes from version ${current.version}`} empty="No changes from the version in effect." />
-        {issues.length > 0 && <p className={styles.fieldError}>{issues.length} problem(s) must be fixed before publishing.</p>}
+        <ConfigurationChanges
+          changes={changes}
+          caption={`Changes from version ${current.version}`}
+          empty="No changes from the version in effect."
+        />
+        {issues.length > 0 && (
+          <p className={styles.fieldError}>{issues.length} problem(s) must be fixed before publishing.</p>
+        )}
       </Modal>
 
       <ConfirmDialog
@@ -272,7 +334,13 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
         onConfirm={confirmPublish}
       >
         <ConfigurationChanges changes={changes} caption="Changes to publish" />
-        <TextAreaField label="Reason for this change" required value={reason} error={reasonError} onChange={(event) => setReason(event.target.value)} />
+        <TextAreaField
+          label="Reason for this change"
+          required
+          value={reason}
+          error={reasonError}
+          onChange={(event) => setReason(event.target.value)}
+        />
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -286,5 +354,106 @@ function SettingsEditor({ state, tab, demo }: { state: ConfigurationState; tab: 
         onConfirm={confirmDiscard}
       />
     </>
+  )
+}
+
+function DisplayPanel({ live, history }: { live: LiveManagement; history: boolean }) {
+  const [page, setPage] = useState(1)
+  const client = useQueryClient()
+  const current = useQuery({ queryKey: ['identity', 'settings'], queryFn: live.settings, retry: false })
+  const versions = useQuery({
+    queryKey: ['identity', 'versions', page],
+    queryFn: () => live.versions(page),
+    retry: false,
+    enabled: history,
+  })
+  const save = useMutation({
+    mutationFn: async (v: { data: FormData; publish: boolean; version: number; draftId?: string }) => {
+      const reason = String(v.data.get('reason'))
+      if (v.publish && v.draftId) return live.publish(v.version, reason, v.draftId)
+      return live.draft(v.version, reason, {
+        defaultLanguage: v.data.get('language') as 'en' | 'si' | 'ta',
+        timeZone: v.data.get('timezone') as 'UTC' | 'Asia/Colombo',
+        dateFormat: v.data.get('format') as 'DD MMM YYYY' | 'YYYY-MM-DD' | 'DD/MM/YYYY',
+      })
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['identity'] }),
+  })
+  if (history)
+    return (
+      <Card title="Configuration History">
+        {versions.data ? (
+          <>
+            {versions.data.items.map((v) => (
+              <p key={v.id}>
+                Version {v.version} / {v.state} / {v.defaultLanguage} / {v.timeZone} / {v.dateFormat} /{' '}
+                {new Date(v.createdAt).toUTCString()}
+              </p>
+            ))}
+            <Pagination page={page} pageSize={10} total={versions.data.total} onPageChange={setPage} itemLabel="versions" />
+          </>
+        ) : (
+          <p>{versions.isError ? 'History unavailable' : 'Loading...'}</p>
+        )}
+      </Card>
+    )
+  if (!current.data) return <p role="status">{current.isError ? 'Settings unavailable' : 'Loading...'}</p>
+  const { published, draft, version } = current.data
+  const initial = draft ?? published
+  const options = (items: string[]) => items.map((value) => ({ label: value, value }))
+  return (
+    <Card title="General Settings">
+      <p>
+        {published
+          ? 'Published version ' +
+            published.version +
+            ' / ' +
+            published.defaultLanguage +
+            ' / ' +
+            published.timeZone +
+            ' / ' +
+            published.dateFormat
+          : 'No published display settings.'}
+      </p>
+      <form
+        key={version}
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault()
+          const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish'
+          if (publish && !window.confirm('Publish the previously saved draft? Unsaved edits will not be published.')) return
+          save.mutate({ data: new FormData(event.currentTarget), version, publish, draftId: draft?.id })
+        }}
+      >
+        <SelectField
+          label="Default language"
+          name="language"
+          options={options(['en', 'si', 'ta'])}
+          defaultValue={initial?.defaultLanguage}
+        />
+        <SelectField
+          label="Time zone"
+          name="timezone"
+          options={options(['Asia/Colombo', 'UTC'])}
+          defaultValue={initial?.timeZone}
+        />
+        <SelectField
+          label="Date format"
+          name="format"
+          options={options(['DD MMM YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY'])}
+          defaultValue={initial?.dateFormat}
+        />
+        <TextField name="reason" label="Reason" required maxLength={500} />
+        <Button type="submit" disabled={save.isPending}>
+          Save draft
+        </Button>
+        {draft && (
+          <Button type="submit" value="publish" disabled={save.isPending}>
+            Publish saved draft {draft.version}
+          </Button>
+        )}
+        {save.isError && <p role="alert">Settings not saved. Reload and verify the current version.</p>}
+      </form>
+    </Card>
   )
 }

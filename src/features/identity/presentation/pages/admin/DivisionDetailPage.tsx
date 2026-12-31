@@ -1,3 +1,7 @@
+import { ROLE_LABELS } from '@/shared/types'
+import { useQuery } from '@tanstack/react-query'
+import { useIdentityServices } from '../../services/identityServices'
+import { useViewer } from '../../services/queries'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
@@ -22,7 +26,10 @@ import detailStyles from './EstateDetailPage.module.css'
 /** ID-12 Division Detail (Figma 17:364 and the per-division variants). */
 export function DivisionDetailPage() {
   const { divisionId = '' } = useParams()
-  const query = useDivisionDetail(divisionId)
+  const { live } = useIdentityServices()
+  const { can, profile } = useViewer()
+  const allowed = !live || (can('identity.users.manage') && can('identity.organization.manage'))
+  const query = useDivisionDetail(divisionId, allowed)
   usePageBreadcrumbs(
     query.data
       ? [
@@ -33,14 +40,22 @@ export function DivisionDetailPage() {
       : null,
   )
   return (
-    <div className={styles.page}>
-      <QueryBoundary query={query}>{(detail) => <DivisionDetailView detail={detail} />}</QueryBoundary>
+    <div className={styles.workspace}>
+      {!allowed ? <p role="status">{profile.isError ? 'Unable to verify access.' : profile.isPending ? 'Checking access...' : 'Organization management access required.'}</p> : <QueryBoundary query={query}>{(detail) => <DivisionDetailView detail={detail} />}</QueryBoundary>}
     </div>
   )
 }
 
 function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
   const { division } = detail
+  const { live } = useIdentityServices()
+  const { key } = useViewer()
+  const team = useQuery({
+    queryKey: [...key, 'team', division.recordId],
+    enabled: !!live && !!division.recordId && !!division.parentId,
+    queryFn: () => live!.team({ estateId: division.parentId!, divisionId: division.recordId! }),
+    retry: false,
+  })
   const [editing, setEditing] = useState(false)
   const estates = useEstates()
   const toast = useToast()
@@ -59,20 +74,20 @@ function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
           </Button>
         }
       />
-      <div className={styles.kpiRow}>
-        <KpiCard label="Observations" value={division.observationCount} caption={demo ? 'Demo fixture total' : 'Total'} icon="clip" tone="success" />
-        <KpiCard label="Verified" value={division.verifiedCount} caption="Supervisor verified" icon="check" tone="success" />
-        <KpiCard label="Pending review" value={division.pendingReviewCount} caption="In review" icon="clock" tone="warning" />
+      {demo && <div className={styles.kpiRow}>
+        <KpiCard label="Observations" value={division.observationCount ?? "Unavailable"} caption={demo ? 'Demo fixture total' : 'Total'} icon="clip" tone="success" />
+        <KpiCard label="Verified" value={division.verifiedCount ?? "Unavailable"} caption="Supervisor verified" icon="check" tone="success" />
+        <KpiCard label="Pending review" value={division.pendingReviewCount ?? "Unavailable"} caption="In review" icon="clock" tone="warning" />
         <KpiCard
           label="Expert-confirmed cases"
-          value={detail.expertConfirmedCaseIds.length}
-          caption={detail.expertConfirmedCaseIds.length ? detail.expertConfirmedCaseIds.join(', ') : 'No confirmed cases'}
+          value={demo ? detail.expertConfirmedCaseIds.length : "Unavailable"}
+          caption={!demo ? "Cases service unavailable" : detail.expertConfirmedCaseIds.length ? detail.expertConfirmedCaseIds.join(', ') : 'No confirmed cases'}
           icon="flask"
           tone="purple"
         />
-      </div>
+      </div>}
       <div className={detailStyles.split}>
-        <Card
+        {demo ? <Card
           title="Recent observations"
           action={
             <button
@@ -94,7 +109,7 @@ function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
             caption={`Recent observations in ${division.name}`}
             rows={detail.recentObservations}
             rowKey={(observation) => observation.id}
-            empty={<p className={styles.caption}>No observations have been captured in this division.</p>}
+            empty={<p className={styles.caption}>{demo ? 'No observations have been captured in this division.' : 'Observations unavailable'}</p>}
             columns={[
               { id: 'id', header: 'Observation', cell: (observation) => <span className={styles.idStrong}>{observation.id}</span> },
               { id: 'captured', header: 'Captured', cell: (observation) => formatDate(observation.capturedAt) },
@@ -103,7 +118,20 @@ function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
               { id: 'gps', header: 'GPS accuracy', cell: (observation) => `${observation.gpsAccuracyM} m` },
             ]}
           />
-        </Card>
+        </Card> : <Card title="Assigned employees">
+          {team.isError ? <p role="alert">Team could not be loaded. <button className={styles.textButton} onClick={() => void team.refetch()}>Retry</button></p>
+            : team.isPending ? <p role="status">Loading team...</p>
+            : !team.data.length ? <p>No active employees assigned.</p>
+            : <>
+              <p>Active employees: {team.data.length} &middot; Field workers: {team.data.filter(m => m.role === 'FIELD_WORKER').length}</p>
+              <ul className={detailStyles.team}>{team.data.map(m => (
+                <li className={detailStyles.member} key={m.id}>
+                  <Link to={userPath(m.id)} className={styles.link}>{m.fullName}</Link>
+                  <span className={styles.muted}>{ROLE_LABELS[m.role]}</span>
+                </li>
+              ))}</ul>
+            </>}
+        </Card>}
         <Card title="Division profile">
           <DescriptionList
             items={[
@@ -118,10 +146,10 @@ function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
               },
               { label: 'Region', value: detail.region || '—' },
               { label: 'Status', value: <StatusBadge status={division.status} inactiveLabel="Disabled" /> },
-              {
+              ...(demo ? [{
                 label: 'Field worker',
                 value:
-                  division.fieldWorkers.length === 0
+                  !demo ? "Unavailable" : division.fieldWorkers.length === 0
                     ? '—'
                     : division.fieldWorkers.map((worker, index) => (
                         <span key={worker.id}>
@@ -141,7 +169,7 @@ function DivisionDetailView({ detail }: { detail: DivisionDetail }) {
                 ) : (
                   '—'
                 ),
-              },
+              }] : []),
             ]}
           />
         </Card>

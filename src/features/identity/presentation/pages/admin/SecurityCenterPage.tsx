@@ -1,7 +1,11 @@
+import { AlertFeed } from './LivePanels'
+import { localDateTime as formatDateTime, localTime as formatTime } from '../../components/helpers'
+import { PersonalActivity } from '../account/ProfilePage'
+import {useIdentityServices} from '../../services/identityServices'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
   Badge,
-  Banner,
+  Button,
   Card,
   DataTable,
   KpiCard,
@@ -9,63 +13,51 @@ import {
   Tabs,
   tabPanelProps,
   usePageBreadcrumbs,
-  type BadgeTone,
   type TabItem,
 } from '@/shared/components'
 import { ROLE_LABELS } from '@/shared/types'
-import { formatDateTime } from '@/shared/utilities/format'
-import { SECURITY_EVENT_KINDS } from '../../../domain/auditLog'
+import { formatDate } from '@/shared/utilities/format'
 import { unreportedAlertKinds, type SecurityAlertKind } from '../../../domain/adminDashboard'
 import type { IdentityUser, OpenRecovery } from '../../../domain/models'
-import { POLICY_STATUS_LABELS, SECURITY_POLICY_GROUPS, type PolicyStatus, type SecurityPolicy } from '../../../domain/securityPolicies'
 import { StatusBadge } from '../../components/common'
 import { scopeLabel, useDemoWording, userPath } from '../../components/helpers'
-import { useAdminDashboard, useDeviceSessions, useSecurityAlerts, useUsers } from '../../services/queries'
+import { useOwnSessions, usePersonalAlerts, usePersonalHistory, usePersonalProfile, useAdminDashboard, useDeviceSessions, useSecurityAlerts, useUsers } from '../../services/queries'
 import styles from '../../components/identity.module.css'
 import { ALERT_KIND_LABELS } from './dashboard/dashboardLabels'
 import { SectionBoundary } from './dashboard/SectionBoundary'
 import { SecurityAlertsCard } from './dashboard/SecurityAlertsCard'
-import { AuditLogTable } from './audit/AuditLogTable'
 
-type SecurityTab = 'overview' | 'authentication' | 'devices' | 'events'
+type SecurityTab = 'overview' | 'events' | 'logins' | 'devices'
 
 const SECURITY_TABS: readonly TabItem<SecurityTab>[] = [
-  { id: 'overview', label: 'Security Overview' },
-  { id: 'authentication', label: 'Authentication Policies' },
-  { id: 'devices', label: 'Device Security' },
+  { id: 'overview', label: 'Overview' },
   { id: 'events', label: 'Security Events' },
+  { id: 'logins', label: 'Login History' },
+  { id: 'devices', label: 'Active Sessions' },
 ]
 
-/** Links to the earlier Security & Settings tabs keep working. */
-const LEGACY_TABS: Record<string, SecurityTab> = { mfa: 'authentication', accounts: 'overview', policies: 'authentication', audit: 'events' }
+const LEGACY_TABS: Record<string, SecurityTab> = {
+  mfa: 'overview', authentication: 'overview', accounts: 'overview', policies: 'overview', audit: 'events',
+}
 
 function securityTab(value: string | null): SecurityTab {
   if (SECURITY_TABS.some((tab) => tab.id === value)) return value as SecurityTab
-  return (value && LEGACY_TABS[value]) || 'overview'
+  return value && Object.hasOwn(LEGACY_TABS, value) ? LEGACY_TABS[value] : 'overview'
 }
 
-const POLICY_TONES: Record<PolicyStatus, BadgeTone> = { approved: 'success', proposed: 'warning', not_defined: 'neutral' }
-
-const AUTHENTICATION_GROUPS = ['Authentication', 'Account recovery', 'Exceptional access']
-const DEVICE_GROUPS = ['Sessions and devices']
-
-/**
- * ID-17 Security Center: security visibility and read-only policy information. Every figure
- * comes from a source that records it; anything a source does not record is said to be
- * "not reported". No security control is offered until its backend contract and
- * enforcement exist, so nothing here can succeed only on screen.
- */
+/** Live panels are personal. Administrative fixture summaries stay in demo mode. */
 export function SecurityCenterPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Security Center' }])
   const { demo } = useDemoWording()
   const [params, setParams] = useSearchParams()
+  const { live } = useIdentityServices()
   const tab = securityTab(params.get('tab'))
 
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       <PageHeader
         title="Security Center"
-        subtitle={`Account security, authentication and device policies, and security events.${demo ? ' Demonstration data: the backend enforces the real policies.' : ''}`}
+        subtitle={demo ? "Demonstration data." : "Review your account protection, sign-ins and active sessions."}
       />
       <Tabs
         items={SECURITY_TABS}
@@ -76,20 +68,18 @@ export function SecurityCenterPage() {
       />
       <div {...tabPanelProps('security', tab)} className={styles.stack}>
         {tab === 'overview' && <OverviewTab />}
-        {tab === 'authentication' && <AuthenticationTab />}
-        {tab === 'devices' && <DeviceSecurityTab />}
-        {tab === 'events' && (
-          <AuditLogTable
-            title="Security events"
-            kinds={SECURITY_EVENT_KINDS}
-            emptyMessage="Role, scope and account-status changes, device-session revocations and rejected configuration publishes appear here once they are recorded."
-            note={
-              <>
-                The same records as <Link to="/admin/audit-logs" className={styles.link}>Audit Logs</Link>. Sign-in attempts, lockouts and MFA administration are
-                not recorded by this audit source yet.
-              </>
-            }
-          />
+        {tab === 'logins' && (live
+          ? <PersonalActivity live={live} loginsOnly />
+          : <p role="status">Successful sign-in history is unavailable in demonstration mode.</p>)}
+        {tab === 'devices' && (live ? <Card title="Active Sessions">
+          <p>View your current session, check expiry times and sign out other sessions.</p>
+          <Link className={styles.link} to="/admin/device-sessions">Manage active sessions</Link>
+        </Card> : <DeviceSecurityTab />)}
+        {tab === 'events' && (live ? <AlertFeed live={live} /> :
+          <>
+            <SecurityAlertsCard />
+            <Link className={styles.link} to="/admin/audit-logs">View administrative audit logs</Link>
+          </>
         )}
       </div>
     </div>
@@ -101,9 +91,64 @@ export function SecurityCenterPage() {
 // ---------------------------------------------------------------------------------------
 
 function OverviewTab() {
-  const users = useUsers()
-  const dashboard = useAdminDashboard()
-  const sessions = useDeviceSessions()
+  const { live } = useIdentityServices()
+  const users = useUsers(!live)
+  const dashboard = useAdminDashboard(!live)
+  const sessions = useDeviceSessions(!live)
+  const profile = usePersonalProfile()
+  const { query: alerts } = usePersonalAlerts(live)
+  const history = usePersonalHistory()
+  const own = useOwnSessions()
+
+  if (live) {
+    const enrolled = profile.isSuccess ? profile.data.mfaEnrolled : undefined
+    const mfa = profile.isPending ? 'Loading...' : enrolled == null ? 'Unavailable' : enrolled ? 'Enrolled' : 'Not enrolled'
+    const latest = history.isSuccess ? history.data.items[0] : undefined
+    const last = latest && 'signedInAt' in latest ? latest.signedInAt : undefined
+    const current = own.isSuccess ? own.data.current : undefined
+    const failed = [profile, alerts, history, own].filter(query => query.isError)
+    return (
+      <>
+        <div className={styles.securityMetrics} aria-busy={[profile, alerts, history, own].some(q => q.isPending)}>
+          <KpiCard label="MFA enrollment" icon="lock" tone="purple" value={<Badge tone={enrolled ? 'success' : 'neutral'}>{mfa}</Badge>} />
+          <Link className={styles.kpiLink} to="/admin/device-sessions">
+            <KpiCard label="Active sessions" icon="phone" tone="success"
+              value={own.isSuccess ? own.data.sessions.length : own.isPending ? 'Loading...' : 'Unavailable'} />
+          </Link>
+          <Link className={styles.kpiLink} to="?tab=events">
+            <KpiCard label="Unread security alerts" icon="shield" tone="warning"
+              value={alerts.isSuccess ? alerts.data.unreadCount : alerts.isPending ? 'Loading...' : 'Unavailable'} />
+          </Link>
+          <Link className={styles.kpiLink} to="?tab=logins">
+            <KpiCard label="Last successful login" icon="refresh" tone="info"
+              value={last ? <time dateTime={last}>{formatDate(last)}</time> : history.isPending ? 'Loading...' : history.isError ? 'Unavailable' : 'None recorded'}
+              caption={last && formatTime(last)} />
+          </Link>
+        </div>
+        {failed.length > 0 && <div role="alert">Some account information is unavailable.{' '}
+          <Button variant="secondary" onClick={() => failed.forEach(q => void q.refetch())}>Retry unavailable details</Button>
+        </div>}
+        <div className={styles.securitySections}>
+          <Card title="Account protection">
+            <div className={styles.securityInfo}>
+              <Link className={styles.link} to="/profile" state={{ section: 'security' }}>Change password</Link>
+              <Link className={styles.link} to="/profile">Manage profile</Link>
+            </div>
+          </Card>
+          <Card title="Current session">
+            <p className={styles.caption}>Sri Lanka time (UTC+05:30)</p>
+            <div className={styles.securityInfo}>
+              {current ? <>
+                <p>Started <time dateTime={current.createdAt}>{formatDateTime(current.createdAt)}</time></p>
+                <p>Expires <time dateTime={current.expiresAt}>{formatDateTime(current.expiresAt)}</time></p>
+              </> : <p role="status">{own.isPending ? 'Checking session...' : 'Session details unavailable.'}</p>}
+              <Link className={styles.link} to="/admin/device-sessions">Manage active sessions</Link>
+            </div>
+          </Card>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
@@ -120,7 +165,7 @@ function OverviewTab() {
               <Link to="/admin/users?status=inactive" className={styles.kpiLink}>
                 <KpiCard label="Inactive accounts" value={inactive} caption={`of ${all.length} accounts`} icon="users" tone="info" />
               </Link>
-              <Link to="/admin/security?tab=authentication" className={styles.kpiLink}>
+              <Link to="/admin/users?role=ADMINISTRATOR" className={styles.kpiLink}>
                 <KpiCard label="Administrators requiring MFA" value={administrators.length} caption="Enrollment status not reported" icon="lock" tone="purple" />
               </Link>
               <Link to="/admin/security?tab=devices" className={styles.kpiLink}>
@@ -133,81 +178,7 @@ function OverviewTab() {
           )
         }}
       </SectionBoundary>
-      <SecurityAlertsCard />
       <AccountSecuritySection />
-    </>
-  )
-}
-
-// ---------------------------------------------------------------------------------------
-// Authentication policies
-// ---------------------------------------------------------------------------------------
-
-function AuthenticationTab() {
-  return (
-    <>
-      <PolicyGroups titles={AUTHENTICATION_GROUPS} />
-      <AdministratorMfa />
-    </>
-  )
-}
-
-function AdministratorMfa() {
-  const users = useUsers()
-  const navigate = useNavigate()
-  const { demo } = useDemoWording()
-
-  return (
-    <>
-      <Banner tone="info" title="Administrator accounts must use an authenticator app (TOTP)">
-        The backend requires enrollment when an Administrator account is activated and verifies every code at sign-in. This page never shows
-        authenticator secrets, setup keys or recovery codes.
-      </Banner>
-      <Card title="Administrator MFA" aria-label="Administrator MFA" action={<span className={styles.muted}>Read-only</span>}>
-        <SectionBoundary queries={[users]} unavailable="Administrator accounts are not available yet: the Identity service is not connected.">
-          {() => (
-            <DataTable<IdentityUser>
-              caption="Administrator accounts and MFA"
-              rows={users.data!.filter((user) => user.role === 'ADMINISTRATOR')}
-              rowKey={(user) => user.id}
-              onRowActivate={(user) => navigate(userPath(user.id))}
-              empty={<p className={styles.caption}>No Administrator accounts.</p>}
-              columns={[
-                {
-                  id: 'user',
-                  header: 'Administrator',
-                  cell: (user) => (
-                    <span className={styles.stackTight}>
-                      <span>{user.fullName}</span>
-                      <span className={styles.muted}>{user.id}</span>
-                    </span>
-                  ),
-                },
-                { id: 'status', header: 'Account', cell: (user) => <StatusBadge status={user.status} /> },
-                {
-                  id: 'requirement',
-                  header: 'MFA requirement',
-                  cell: (user) =>
-                    user.roleDetails.role === 'ADMINISTRATOR' && user.roleDetails.mfaRequired ? 'Required · authenticator app' : <span className={styles.muted}>Not recorded on the account</span>,
-                },
-                { id: 'enrollment', header: 'Enrollment', cell: () => <span className={styles.muted}>Not reported</span> },
-                { id: 'signin', header: 'Last sign-in', cell: (user) => <span className={styles.muted}>{user.lastSignInAt ? formatDateTime(user.lastSignInAt) : 'Never'}</span> },
-              ]}
-            />
-          )}
-        </SectionBoundary>
-        <p className={styles.caption}>
-          Enrollment status is not reported{demo ? ' by the demonstration data' : ''}: the Identity contract does not define it yet.
-        </p>
-      </Card>
-      <Card title="MFA reset and recovery" aria-label="MFA reset and recovery">
-        <Banner tone="warning" title="Awaiting backend contract">
-          Resetting or recovering an Administrator’s authenticator is not available yet. The approved workflow needs the acting Administrator to
-          re-authenticate, sends a one-time code to the account’s verified e-mail address, is verified by the backend and is recorded in the audit
-          log. No reset can be started from this screen until that contract exists.
-        </Banner>
-        <p className={styles.caption}>Your own authenticator and password are managed in My Profile.</p>
-      </Card>
     </>
   )
 }
@@ -320,7 +291,6 @@ function DeviceSecurityTab() {
           )
         }}
       </SectionBoundary>
-      <PolicyGroups titles={DEVICE_GROUPS} />
       <Card title="Account recovery requests" aria-label="Account recovery requests">
         <SectionBoundary queries={[dashboard]} unavailable="Recovery requests come from an Identity service that is not connected yet.">
           {() => (
@@ -360,43 +330,6 @@ function DeviceSecurityTab() {
         </SectionBoundary>
         <p className={styles.caption}>Only controlled device-session recovery is recorded today. Password and MFA recovery requests are not reported yet.</p>
       </Card>
-    </>
-  )
-}
-
-// ---------------------------------------------------------------------------------------
-// Policies (read-only)
-// ---------------------------------------------------------------------------------------
-
-function PolicyGroups({ titles }: { titles: readonly string[] }) {
-  return (
-    <>
-      <Banner tone="info" title="Read-only policy overview">
-        These are the security decisions recorded for the project. The backend enforces them; this screen does not. Policies cannot be edited until
-        the policy contracts and their enforcement rules are approved.
-      </Banner>
-      {SECURITY_POLICY_GROUPS.filter((group) => titles.includes(group.title)).map((group) => (
-        <Card key={group.title} title={group.title} aria-label={`${group.title} policies`}>
-          <DataTable<SecurityPolicy>
-            caption={`${group.title} policies`}
-            rows={[...group.policies]}
-            rowKey={(policy) => policy.id}
-            columns={[
-              { id: 'name', header: 'Policy', cell: (policy) => <span className={styles.idStrong}>{policy.name}</span> },
-              {
-                id: 'status',
-                header: 'Status',
-                cell: (policy) => (
-                  <Badge tone={POLICY_TONES[policy.status]} dot={false}>
-                    {POLICY_STATUS_LABELS[policy.status]}
-                  </Badge>
-                ),
-              },
-              { id: 'value', header: 'Rule', cell: (policy) => policy.value },
-            ]}
-          />
-        </Card>
-      ))}
     </>
   )
 }

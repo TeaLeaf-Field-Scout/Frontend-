@@ -1,3 +1,5 @@
+import { useIdentityServices } from '../../services/identityServices'
+import { useViewer } from '../../services/queries'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
@@ -32,9 +34,12 @@ type StatusFilter = 'all' | 'active' | 'inactive'
 /** ID-11 Division Management (Figma 17:2). */
 export function DivisionsPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Divisions' }])
-  const query = useDivisions()
-  const estates = useEstates()
-  const { demoWord } = useDemoWording()
+  const { live } = useIdentityServices()
+  const { can, profile } = useViewer()
+  const allowed = !live || (can('identity.users.manage') && can('identity.organization.manage'))
+  const query = useDivisions(allowed)
+  const estates = useEstates(allowed)
+  const { demoWord,demo } = useDemoWording()
   const exportAction = useExportAction('divisions')
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -63,7 +68,7 @@ export function DivisionsPage() {
   const estateCount = new Set(divisions.map((division) => division.estateId)).size
   const activeDivisions = divisions.filter((division) => division.status === 'active').length
   const withoutWorkers = divisions.filter((division) => division.fieldWorkers.length === 0).length
-  const table = useTableSort(filtered, { division: (row) => row.name, id: (row) => row.id, estate: (row) => row.estateName, observations: (row) => row.observationCount, pending: (row) => row.pendingReviewCount, status: (row) => row.status })
+  const table = useTableSort(filtered, { division: (row) => row.name, id: (row) => row.id, estate: (row) => row.estateName, observations: (row) => row.observationCount ?? "", pending: (row) => row.pendingReviewCount ?? "", status: (row) => row.status })
 
   function reset() {
     setSearch('')
@@ -77,21 +82,22 @@ export function DivisionsPage() {
     setPage(1)
   }
 
+  if (!allowed) return <div className={styles.workspace}><p role="status">{profile.isError ? 'Unable to verify access.' : profile.isPending ? 'Checking access...' : 'You need organization management access to view this page.'}</p></div>
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       <PageHeader
         title="Division Management"
         subtitle={
           query.data
-            ? `${divisions.length} ${demoWord}divisions across ${estateCount} estates · division is the finest scope unit`
-            : 'Division is the finest scope unit'
+            ? `${divisions.length} ${demoWord}${divisions.length === 1 ? "division" : "divisions"} across ${estateCount} ${estateCount === 1 ? "estate" : "estates"}`
+            : 'Divisions by estate'
         }
         actions={
           <>
-            <Button variant="secondary" icon="download" onClick={exportAction.run} loading={exportAction.pending}>
+            {demo && <Button variant="secondary" icon="download" onClick={exportAction.run} loading={exportAction.pending}>
               Export
-            </Button>
-            <Button icon="plus" onClick={() => setAdding(true)} disabled={!estates.data}>
+            </Button>}
+            <Button icon="plus" onClick={() => setAdding(true)} disabled={!estates.data?.some(e => e.status === 'active')}>
               Add division
             </Button>
           </>
@@ -102,12 +108,13 @@ export function DivisionsPage() {
           Observations are attributed to a division ID only. The web UI never shows bush-level identifiers.
         </Banner>
       )}
+      {estates.isError && <ErrorState error={estates.error} onRetry={() => void estates.refetch()} />}
       {query.data && (
         <div className={styles.kpiRow} aria-label="Division statistics">
           <KpiCard label="Total divisions" value={divisions.length} caption={`Across ${estateCount} ${estateCount === 1 ? 'estate' : 'estates'}`} icon="layers" tone="info" />
-          <KpiCard label="Active divisions" value={activeDivisions} caption="Open for capture and scope" icon="check" tone="success" />
+          <KpiCard label="Active divisions" value={activeDivisions} caption="Open for scope assignment" icon="check" tone="success" />
           <KpiCard label="Inactive divisions" value={divisions.length - activeDivisions} caption="Kept for history" icon="archive" tone="warning" />
-          <KpiCard label="Without assigned workers" value={withoutWorkers} caption="No Field Worker assigned" icon="users" tone="purple" />
+          {demo && <KpiCard label="Without assigned workers" value={withoutWorkers} caption="No Field Worker assigned" icon="users" tone="purple" />}
         </div>
       )}
       <Card>
@@ -155,12 +162,13 @@ export function DivisionsPage() {
               columns={[
                 { id: 'division', header: 'Division', sortable: true, cell: (division) => <span className={styles.idStrong}>{division.name}</span> },
                 { id: 'id', header: 'ID', sortable: true, cell: (division) => <span className={styles.muted}>{division.id}</span> },
-                { id: 'estate', header: 'Estate', sortable: true, cell: (division) => division.estateName },
+                { id: 'estate', header: 'Estate', sortable: true, cell: (division) => division.estateName || "Name unavailable" },
+                ...(demo ? [
                 {
                   id: 'worker',
                   header: 'Field worker',
-                  cell: (division) =>
-                    division.fieldWorkers.length === 0 ? (
+                  cell: (division: DivisionSummary) =>
+                    !demo ? "Unavailable" : division.fieldWorkers.length === 0 ? (
                       '—'
                     ) : (
                       <span className={styles.stack}>
@@ -170,8 +178,9 @@ export function DivisionsPage() {
                       </span>
                     ),
                 },
-                { id: 'observations', header: 'Observations', sortable: true, cell: (division) => division.observationCount },
-                { id: 'pending', header: 'Pending review', sortable: true, cell: (division) => division.pendingReviewCount },
+                { id: 'observations', header: 'Observations', sortable: true, cell: (division: DivisionSummary) => demo ? division.observationCount : "Unavailable" },
+                { id: 'pending', header: 'Pending review', sortable: true, cell: (division: DivisionSummary) => demo ? division.pendingReviewCount : "Unavailable" },
+                ] : []),
                 { id: 'status', header: 'Status', sortable: true, cell: (division) => <StatusBadge status={division.status} inactiveLabel="Disabled" /> },
                 {
                   id: 'actions',

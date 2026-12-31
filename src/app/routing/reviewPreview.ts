@@ -110,15 +110,28 @@ export const reviewPreviewNavigation: RoleNavigation = {
   ],
 }
 
+export const loadPreviewLayout = async () => {
+  const { ReviewPreviewLayout } = await import(
+    '@/features/review/dev/ReviewPreviewLayout'
+  )
+  return { Component: ReviewPreviewLayout }
+}
+
+export const loadPreviewDashboard = async () => {
+  const { ReviewDashboardPage } = await import(
+    '@/features/review/presentation/pages/ReviewDashboardPage'
+  )
+  return {
+    Component: () => createElement<{ queuePath?: string; preview?: boolean; assignmentPath?: string }>(
+      ReviewDashboardPage, { queuePath, preview: true, assignmentPath: assignmentListPath },
+    ),
+  }
+}
+
 export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
   {
     path: queuePath,
-    lazy: async () => {
-      const { ReviewPreviewLayout } = await import(
-        '@/features/review/dev/ReviewPreviewLayout'
-      )
-      return { Component: ReviewPreviewLayout }
-    },
+    lazy: loadPreviewLayout,
     children: [
       {
         path: assignmentSegment,
@@ -365,16 +378,7 @@ export const reviewPreviewRoutes: RouteObject[] = import.meta.env.DEV ? [
       },
       {
         path: 'dashboard',
-        lazy: async () => {
-          const { ReviewDashboardPage } = await import(
-            '@/features/review/presentation/pages/ReviewDashboardPage'
-          )
-          return {
-            Component: () => createElement<{ queuePath?: string; preview?: boolean; assignmentPath?: string }>(
-              ReviewDashboardPage, { queuePath, preview: true, assignmentPath: assignmentListPath },
-            ),
-          }
-        },
+        lazy: loadPreviewDashboard,
         handle: {
           breadcrumbs: [
             { label: 'Review' },

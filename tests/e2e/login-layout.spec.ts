@@ -123,7 +123,8 @@ test('startup opens Login and supports keyboard-only submission', async ({ page 
   await expect(userId).toHaveValue(' usr-123 ')
   await expect(submit).toBeEnabled()
   await expect(page).toHaveURL(/\/login$/)
-  expect(authenticationRequests).toEqual(['http://localhost:3001/api/v1/auth/login'])
+  const identityOrigin = new URL(process.env.VITE_IDENTITY_API_URL ?? 'http://localhost:3001').origin
+  expect(authenticationRequests).toEqual([identityOrigin + '/api/v1/auth/login'])
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
 })
 

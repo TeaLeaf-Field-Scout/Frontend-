@@ -7,8 +7,10 @@ import { accountActivation, endLiveSession, mfaAuthentication, passwordRecovery,
 import { clearAccessToken, validateLiveCurrentUser } from '@/features/identity/http'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
-import { HomePage, SessionShell, WorkspaceHome } from './SessionShell'
+import { FixtureSupervisorHome, HomePage, SessionShell, WorkspaceHome } from './SessionShell'
 import {
+  loadPreviewLayout,
+  loadPreviewDashboard,
   reviewPreviewNavigation,
   reviewPreviewRoutes,
 } from './reviewPreview'
@@ -118,16 +120,18 @@ function appRoutes(): RouteObject[] {
           } satisfies RouteHandle,
         },
 
-        ...(!localReporting
-          ? (import.meta.env.VITE_DATA_SOURCE === 'api'
-              ? (['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)
-              : import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
-                ? (['SUPERVISOR'] as const)
-                : ([] as const)
-            ).map(role => ({
+        ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting
+          ? (['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const).map(role => ({
               path: ROLE_HOME_PATH[role],
               element: <RequireRole roles={[role]}><WorkspaceHome /></RequireRole>,
             }))
+          : []),
+        ...(import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && !localReporting
+          ? [{
+              path: ROLE_HOME_PATH.SUPERVISOR,
+              element: <RequireRole roles={['SUPERVISOR']}><FixtureSupervisorHome /></RequireRole>,
+              children: [{ lazy: loadPreviewLayout, children: [{ index: true as const, lazy: loadPreviewDashboard }] }],
+            }]
           : []),
         {
           element: <RequireRole roles={['ADMINISTRATOR']}><Outlet /></RequireRole>,
@@ -142,12 +146,12 @@ function appRoutes(): RouteObject[] {
             screen('/admin/estates/:estateId', 'Estate details', 'EstateDetailPage'),
             screen('/admin/divisions', 'Divisions', 'DivisionsPage'),
             screen('/admin/divisions/:divisionId', 'Division details', 'DivisionDetailPage'),
-            screen('/admin/device-sessions', 'Device Sessions', 'DeviceSessionsPage'),
+            screen('/admin/device-sessions', 'Active Sessions', 'DeviceSessionsPage'),
             screen('/admin/device-sessions/:sessionId/recovery', 'Session Recovery', 'SessionRecoveryPage'),
             screen('/admin/security', 'Security Center', 'SecurityCenterPage'),
             screen('/admin/audit-logs', 'Audit Logs', 'AuditLogsPage'),
             screen('/admin/settings', 'System Settings', 'SystemSettingsPage'),
-            { path: '/admin/roles/:role?', element: <Navigate to="/admin/audit-logs" replace /> },
+            { path: '/admin/roles/:role?', element: <Navigate to="/admin/users" replace /> },
           ],
         },
         {

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -45,16 +46,17 @@ function focusRowActions(sessionId: string) {
 }
 
 /**
- * ID-13 Device Sessions (Figma 17:613): a full-width session table. Details open on demand
+ * ID-13 Active Sessions (Figma 17:613): a full-width session table. Details open on demand
  * in a right-side drawer (row menu → View details, or a `?session=` link from the dashboard).
  */
 import { LiveSessions } from './LiveManagement'
 
 export function DeviceSessionsPage() {
+  const client=useQueryClient()
   const { live } = useIdentityServices()
 
-  usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Device Sessions' }])
-  const query = useDeviceSessions()
+  usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Active Sessions' }])
+  const query = useDeviceSessions(!live)
   const { clock, demo } = useIdentityServices()
   const relative = useRelativeTime()
   const toast = useToast()
@@ -149,18 +151,18 @@ export function DeviceSessionsPage() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       <PageHeader
-        title="Device Sessions"
-        subtitle={`Mobile app sessions for field workers${demo ? ' · illustrative session data' : ''}`}
+        title="Active Sessions"
+        subtitle={live ? "Your active sessions" : `Mobile app sessions for field workers${demo ? ' · illustrative session data' : ''}`}
         actions={
-          <Button variant="secondary" icon="refresh" onClick={() => void query.refetch()} loading={query.isFetching && !query.isPending} loadingLabel="Refreshing…">
+          <Button variant="secondary" icon="refresh" onClick={() => live ? void client.invalidateQueries({queryKey:['identity','own-sessions']}) : void query.refetch()} loading={query.isFetching && !query.isPending} loadingLabel="Refreshing…">
             Refresh
           </Button>
         }
       />
       {live && <LiveSessions live={live} />}
-      <Card>
+      {!live && <Card>
         <div className={styles.filterBar}>
           <SearchInput
             label="Search sessions"
@@ -258,7 +260,7 @@ export function DeviceSessionsPage() {
             )}
           </>
         )}
-      </Card>
+      </Card>}
 
       {details && (
         <SessionDetailsDrawer

@@ -28,6 +28,33 @@ test('administrator can open every administration page and profile', async ({ pa
       await expect(page).toHaveURL(appURL(path))
       await expect(page.locator('h1').first()).toBeVisible()
       await expect(page.locator('body')).not.toContainText(/Page not found|Unexpected Application Error/)
+      if (!['/admin/settings','/forbidden','/admin/device-sessions/DS-3091/recovery'].includes(path)) {
+        for (const width of [1920,1440,1366,1024,768,390]) {
+          await page.setViewportSize({width,height:900})
+          await page.evaluate(() => document.fonts.ready)
+          expect.soft(await page.evaluate(() => document.documentElement.scrollWidth),path+' at '+width).toBeLessThanOrEqual(width)
+        }
+        await page.setViewportSize({width:1280,height:900})
+      }
+      if (path === '/admin/users/USR-002') {
+        await expect(page.getByRole('link', { name: 'Edit user', exact: true })).toHaveAttribute('href', path + '/edit')
+        await expect(page.getByRole('button', { name: 'Save staff details' })).toHaveCount(0)
+      }
+      if (path === '/admin/security') {
+        await expect(page.getByRole('tab', { selected: true })).toHaveText('Overview')
+        for (const legacy of ['authentication', 'mfa', 'policies', 'accounts', 'audit']) {
+          await page.evaluate(tab => {
+            history.pushState({}, '', '?tab=' + tab)
+            dispatchEvent(new PopStateEvent('popstate'))
+          }, legacy)
+          await expect(page).toHaveURL(appURL(path + '?tab=' + legacy))
+          await expect(page.getByRole('tab', { selected: true })).toHaveText(legacy === 'audit' ? 'Security Events' : 'Overview')
+          const panel = page.getByRole('tabpanel')
+          await expect(panel.locator('details')).toHaveCount(0)
+          await expect(panel.getByText(/Authentication and device policies|Read-only policy overview|Awaiting backend contract/)).toHaveCount(0)
+          await expect(panel.getByRole('table', { name: /policies/i, includeHidden: true })).toHaveCount(0)
+        }
+      }
       expect(errors).toEqual([])
     })
   }

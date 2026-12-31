@@ -1,3 +1,4 @@
+import { EditAccount } from './LiveManagement'
 import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm, useWatch, type FieldErrors as FormErrors, type Resolver } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -100,8 +101,9 @@ function draftFor(user: IdentityUser, divisions: readonly DivisionSummary[]): { 
 
 /** ID-05 Create User (15:712) and ID-06 Edit User (15:891). */
 export function UserFormPage({ mode }: { mode: 'create' | 'edit' }) {
-  const { provisionAccount } = useIdentityServices()
-  if (mode === 'create' && provisionAccount) return <div className={styles.page}><CreateBreadcrumbs /><UserForm users={[]} estates={[]} divisions={[]} /></div>
+  const { provisionAccount, live } = useIdentityServices()
+ if(live && mode==='edit') return <EditAccount live={live}/>
+  if (mode === 'create' && provisionAccount) return <div className={styles.workspace}><CreateBreadcrumbs /><UserForm users={[]} estates={[]} divisions={[]} /></div>
 
   return <FixtureUserFormPage mode={mode} />
 }
@@ -111,7 +113,7 @@ function FixtureUserFormPage({ mode }: { mode: 'create' | 'edit' }) {
   const divisions = useDivisions()
   const users = useUsers()
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       {mode === 'create' ? (
         <>
           <CreateBreadcrumbs />

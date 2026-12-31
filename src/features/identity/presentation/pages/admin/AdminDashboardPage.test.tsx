@@ -1,3 +1,4 @@
+import { SessionContext } from '../../session/sessionContext'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -13,7 +14,8 @@ async function showDashboard(getDashboard?: IdentityAdminPort['getDashboard']) {
   if (getDashboard) identity.admin.getDashboard = getDashboard
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(<MemoryRouter><QueryClientProvider client={client}><IdentityServicesContext.Provider value={identity}>
-    <ToastProvider><PageBreadcrumbsProvider><AdminDashboardPage /></PageBreadcrumbsProvider></ToastProvider>
+    <SessionContext.Provider value={{ session: {user:{id:'test',role:'ADMINISTRATOR',fullName:'Test administrator'}, source:'fixtures', signedInAt:'2026-01-01T00:00:00Z'},setSession:()=>{} }}>
+    <ToastProvider><PageBreadcrumbsProvider><AdminDashboardPage /></PageBreadcrumbsProvider></ToastProvider></SessionContext.Provider>
   </IdentityServicesContext.Provider></QueryClientProvider></MemoryRouter>)
 }
 
@@ -25,6 +27,6 @@ test('shows the Dashboard shell while the read is pending', async () => {
 
 test('shows unavailable administrative data without substituting fixture counts', async () => {
   await showDashboard()
-  expect(await screen.findByText('The Identity service does not provide dashboard counts yet, so no figures are shown.')).toBeVisible()
+  expect(await screen.findByText('Dashboard counts unavailable.')).toBeVisible()
   expect(screen.queryByText('Total users')).not.toBeInTheDocument()
 })

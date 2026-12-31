@@ -1,3 +1,5 @@
+import { useIdentityServices } from '../../services/identityServices'
+import { useViewer } from '../../services/queries'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -32,7 +34,10 @@ type StatusFilter = 'all' | 'active' | 'inactive'
 /** ID-09 Estate Management (Figma 16:596). */
 export function EstatesPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Estates' }])
-  const query = useEstates()
+  const { live } = useIdentityServices()
+  const { can, profile } = useViewer()
+  const allowed = !live || (can('identity.users.manage') && can('identity.organization.manage'))
+  const query = useEstates(allowed)
   const { demo, demoWord } = useDemoWording()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -59,9 +64,9 @@ export function EstatesPage() {
   )
   const filtersActive = search !== '' || region !== 'all' || status !== 'active'
   const divisionTotal = estates.reduce((sum, estate) => sum + estate.divisionCount, 0)
-  const observationTotal = estates.reduce((sum, estate) => sum + estate.observationCount, 0)
+  const observationTotal = estates.reduce((sum, estate) => sum + (estate.observationCount ?? 0), 0)
   const activeCount = estates.filter((estate) => estate.status === 'active').length
-  const table = useTableSort(filtered, { estate: (row) => row.name, id: (row) => row.id, region: (row) => row.region, divisions: (row) => row.divisionCount, observations: (row) => row.observationCount, status: (row) => row.status })
+  const table = useTableSort(filtered, { estate: (row) => row.name, id: (row) => row.id, region: (row) => row.region, divisions: (row) => row.divisionCount, observations: (row) => row.observationCount ?? "", status: (row) => row.status })
 
   function reset() {
     setSearch('')
@@ -69,11 +74,12 @@ export function EstatesPage() {
     setStatus('active')
   }
 
+  if (!allowed) return <div className={styles.workspace}><p role="status">{profile.isError ? 'Unable to verify access.' : profile.isPending ? 'Checking access...' : 'You need organization management access to view this page.'}</p></div>
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       <PageHeader
         title="Estate Management"
-        subtitle={query.data ? `${estates.length} ${demoWord}estates · ${divisionTotal} divisions` : 'Estates, regions and divisions'}
+        subtitle={query.data ? `${estates.length} ${demoWord}${estates.length === 1 ? "estate" : "estates"} · ${divisionTotal} ${divisionTotal === 1 ? "division" : "divisions"}` : 'Estates, regions and divisions'}
         actions={
           <Button icon="plus" onClick={() => setAdding(true)}>
             Add estate
@@ -121,21 +127,23 @@ export function EstatesPage() {
             onRowActivate={(estate) => navigate(estatePath(estate.id))}
             empty={<EmptyState title="No estates match these filters" message="Change the search or filters to see more estates." />}
             columns={[
-              { id: 'estate', header: 'Estate', sortable: true, cell: (estate) => <span className={styles.idStrong}>{estate.name}</span> },
+              { id: 'estate', header: 'Estate', sortable: true, cell: (estate) => <span className={styles.idStrong}>{estate.name || 'Name unavailable'}</span> },
               { id: 'id', header: 'ID', sortable: true, cell: (estate) => <span className={styles.muted}>{estate.id}</span> },
               { id: 'region', header: 'Region', sortable: true, cell: (estate) => estate.region },
-              { id: 'divisions', header: 'Divisions', sortable: true, cell: (estate) => estate.divisionCount },
+              { id: 'divisions', header: 'Divisions', align: 'end', sortable: true, cell: (estate) => estate.divisionCount },
+              ...(demo ? [
               {
                 id: 'supervisor',
                 header: 'Supervisor',
-                cell: (estate) => (estate.supervisor ? <PersonCell name={estate.supervisor.fullName} to={userPath(estate.supervisor.id)} /> : '—'),
+                cell: (estate: EstateSummary) => (estate.supervisor ? <PersonCell name={estate.supervisor.fullName} to={userPath(estate.supervisor.id)} /> : '—'),
               },
               {
                 id: 'expert',
                 header: 'Expert',
-                cell: (estate) => (estate.expert ? <PersonCell name={estate.expert.fullName} to={userPath(estate.expert.id)} /> : '—'),
+                cell: (estate: EstateSummary) => (estate.expert ? <PersonCell name={estate.expert.fullName} to={userPath(estate.expert.id)} /> : '—'),
               },
-              { id: 'observations', header: 'Observations', sortable: true, cell: (estate) => estate.observationCount },
+              { id: 'observations', header: 'Observations', sortable: true, cell: (estate: EstateSummary) => demo ? estate.observationCount : "Unavailable" },
+              ] : []),
               { id: 'status', header: 'Status', sortable: true, cell: (estate) => <StatusBadge status={estate.status} /> },
               {
                 id: 'actions',
@@ -158,21 +166,21 @@ export function EstatesPage() {
         )}
       </Card>
 
-      {query.data && (
+      {demo && query.data && (
         <div className={styles.row3}>
           <Card title="Observations by estate">
-            <BarList
+            {demo ? <><BarList
               label="Observations by estate"
               items={estates.map((estate, index) => ({
                 id: estate.id,
                 label: shortEstateName(estate.name),
-                value: estate.observationCount,
+                value: estate.observationCount ?? 0,
                 color: ESTATE_COLORS[index % ESTATE_COLORS.length],
               }))}
             />
             <p className={styles.caption}>
               {demo ? `Demonstration counts from the fixture (${observationTotal} observations).` : `${observationTotal} observations.`}
-            </p>
+            </p></> : <p>Observation data unavailable</p>}
           </Card>
           <Card title="Divisions per estate">
             <BarList

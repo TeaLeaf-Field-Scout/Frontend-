@@ -4,8 +4,8 @@ export type { MfaEnrollmentSession } from './session'
 
 /** Approved policy: e-mail OTPs and authenticator (TOTP) codes have 6 digits. */
 export const CODE_LENGTH = 6
-/** Approved policy: an e-mail OTP is valid for 5 minutes (the backend enforces it). */
-export const RECOVERY_CODE_VALIDITY_MINUTES = 5
+/** Approved policy: a password recovery code is valid for 10 minutes (the backend enforces it). */
+export const RECOVERY_CODE_VALIDITY_MINUTES = 10
 
 /** What the backend provides to set up an authenticator app. Never logged or stored. */
 export interface MfaEnrollmentDetails {
