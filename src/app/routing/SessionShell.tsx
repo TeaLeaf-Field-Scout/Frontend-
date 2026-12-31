@@ -7,7 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient } from '../providers/queryClient'
 import { usePersonalProfile } from '@/features/identity'
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { canManageIdentity, readWorkspaceAccess } from '@/features/identity/http'
 import { ADMIN_NAVIGATION } from './navigation'
 import { Button, Card, PageHeader, useToast } from '@/shared/components'
@@ -112,6 +112,7 @@ function PersonalLayout({ admin }: { admin: boolean }) {
 export function WorkspaceHome() {
   const { session } = useSession()
   const profile = usePersonalProfile()
+  const loading = <p role="status">Loading workspace...</p>
   const context = useQuery({
     queryKey: ['identity', 'workspace', session?.user.id, session?.signedInAt],
     queryFn: async ({ signal }) => {
@@ -137,7 +138,6 @@ export function WorkspaceHome() {
   const { userId, role, queue, authenticationMethods } = context.data
   if (!session || userId !== session.user.id || role !== session.user.role ||
     !authenticationMethods.includes('pwd') || expiredAt === deadline) return <AccessDeniedPage />
-  const loading = <p role="status">Loading workspace...</p>
   if (role === 'REPORTING_USER') return <Suspense fallback={loading}>
     <AnalyticsContext.Provider value={reporting}><AnalyticsDashboard /></AnalyticsContext.Provider>
   </Suspense>
@@ -155,12 +155,23 @@ export function WorkspaceHome() {
   </>
 }
 
+export function FixtureSupervisorHome() {
+  const { session } = useSession()
+  if (session?.source !== 'fixtures') return <AccessDeniedPage />
+  return <><HomeHeader /><Outlet /></>
+}
+
 export function HomePage() {
-  const { session, signOut } = useSession()
-  const toast = useToast()
-  if (session?.source === 'api' && session.user.role !== 'ADMINISTRATOR') {
+  const { session } = useSession()
+  if (session && (session.source === 'api' || (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session.user.role === 'SUPERVISOR')) && session.user.role !== 'ADMINISTRATOR') {
     return <Navigate to={ROLE_HOME_PATH[session.user.role]} replace />
   }
+  return <HomeHeader />
+}
+
+function HomeHeader() {
+  const { session, signOut } = useSession()
+  const toast = useToast()
   async function onSignOut() {
     try {
       await signOut()

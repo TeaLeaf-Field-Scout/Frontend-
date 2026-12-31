@@ -7,8 +7,10 @@ import { accountActivation, endLiveSession, mfaAuthentication, passwordRecovery,
 import { clearAccessToken, validateLiveCurrentUser } from '@/features/identity/http'
 import { AppLayout } from '../layouts/AppLayout'
 import { createAnalyticsRoutes } from './analyticsRoutes'
-import { HomePage, SessionShell, WorkspaceHome } from './SessionShell'
+import { FixtureSupervisorHome, HomePage, SessionShell, WorkspaceHome } from './SessionShell'
 import {
+  loadPreviewLayout,
+  loadPreviewDashboard,
   reviewPreviewNavigation,
   reviewPreviewRoutes,
 } from './reviewPreview'
@@ -120,6 +122,13 @@ function appRoutes(): RouteObject[] {
               path: ROLE_HOME_PATH[role],
               element: <RequireRole roles={[role]}><WorkspaceHome /></RequireRole>,
             }))
+          : []),
+        ...(import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && !localReporting
+          ? [{
+              path: ROLE_HOME_PATH.SUPERVISOR,
+              element: <RequireRole roles={['SUPERVISOR']}><FixtureSupervisorHome /></RequireRole>,
+              children: [{ lazy: loadPreviewLayout, children: [{ index: true as const, lazy: loadPreviewDashboard }] }],
+            }]
           : []),
         {
           element: <RequireRole roles={['ADMINISTRATOR']}><Outlet /></RequireRole>,

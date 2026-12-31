@@ -10,17 +10,25 @@ async function submit(page: import('@playwright/test').Page, userId: string, pas
   await page.getByRole('button', { name: 'Log In', exact: true }).click()
 }
 
+async function expectSupervisorDashboard(page: import('@playwright/test').Page) {
+  await expect(page).toHaveURL(appURL('/reviews/dashboard'))
+  await expect(page.getByRole('heading', { name: 'Supervisor Dashboard' })).toBeVisible()
+  await expect(page.getByText('Development Preview — Fixture Data', { exact: true })).toBeVisible()
+}
+
 for (const account of DEVELOPMENT_ACCOUNTS) {
   test(`${account.role} can sign in and signs out to the protected-route login`, async ({ page }) => {
     await page.goto(appURL('/home'))
     await expect(page).toHaveURL(/\/login\?next=%2Fhome$/)
     await submit(page, account.id.toLowerCase(), DEVELOPMENT_PASSWORD)
-    await expect(page).toHaveURL(/\/home$/)
+    if (account.role === 'SUPERVISOR') await expectSupervisorDashboard(page)
+    else await expect(page).toHaveURL(appURL('/home'))
     await expect(page.getByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
     await expect(page.getByText('Demo data', { exact: true }).first()).toBeVisible()
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
     await page.getByRole('button', { name: 'Sign Out' }).click()
-    await expect(page).toHaveURL(/\/login\?next=%2Fhome$/)
+    const next = account.role === 'SUPERVISOR' ? '/reviews/dashboard' : '/home'
+    await expect(page).toHaveURL(appURL('/login?next=' + encodeURIComponent(next)))
     await page.goto(appURL('/home'))
     await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
   })
@@ -45,7 +53,7 @@ test('remembers only the company User ID after fixture sign-in and clears it on 
   const remember = page.getByRole('checkbox', { name: 'Remember User ID' })
   await remember.check()
   await submit(page, account.id.toLowerCase(), DEVELOPMENT_PASSWORD)
-  await expect(page).toHaveURL(/\/home$/)
+  await expectSupervisorDashboard(page)
   expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([['tealeaf.rememberedUserId', account.id]])
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0)
   await page.getByRole('button', { name: 'Sign Out' }).click()
@@ -54,7 +62,7 @@ test('remembers only the company User ID after fixture sign-in and clears it on 
   await expect(remember).toBeChecked()
   await remember.uncheck()
   await submit(page, account.id, DEVELOPMENT_PASSWORD)
-  await expect(page).toHaveURL(/\/home$/)
+  await expectSupervisorDashboard(page)
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
 })
 

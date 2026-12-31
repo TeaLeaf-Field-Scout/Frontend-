@@ -47,7 +47,7 @@ export function assignmentListReturnPath(search: string) {
 
 export function assignmentReturnLink(search: string) {
   return search === assignmentHistoryOrigin
-    ? { label: 'Back to Assignment History', to: assignmentHistoryPath }
+    ? { label: 'Back to Decision History', to: assignmentHistoryPath }
     : { label: 'Back to Fieldwork Assignments', to: assignmentListReturnPath(search) }
 }
 
@@ -55,7 +55,7 @@ export function assignmentDetailsBreadcrumbs(search: string): BreadcrumbItem[] {
   return [
     { label: 'Review', to: dashboardPath },
     search === assignmentHistoryOrigin
-      ? { label: 'Assignment History', to: assignmentHistoryPath }
+      ? { label: 'Decision History', to: assignmentHistoryPath }
       : { label: 'Fieldwork Assignments', to: assignmentReturnLink(search).to },
     { label: 'Assignment Details' },
   ]
@@ -69,7 +69,7 @@ export function assignmentDraftBreadcrumbs(search: string): BreadcrumbItem[] {
   ]
 }
 
-export const assignmentDraftEditTitle = 'Assignment Draft Edit Preview'
+export const assignmentDraftEditTitle = 'Edit Assignment'
 
 export function assignmentDraftEditBreadcrumbs(search: string): BreadcrumbItem[] {
   return [

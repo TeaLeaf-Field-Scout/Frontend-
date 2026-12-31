@@ -5,7 +5,7 @@ const appURL = registerTestServer(test, { fixtureAuth: true })
 const queue = '/dev/reviews'
 const details = `${queue}/observations/OBS-005`
 const compare = `${details}/compare`
-const workflowAction = /^(Start Review|Verify|Flag|Request Correction|Refer|Reopen|End Process|Approve|Reject)\b/i
+const workflowAction = /^(Claim for Review|Start Review|Verify|Flag|Request Correction|Refer|Reopen|End Process|Approve|Reject)\b/i
 
 declare global {
   interface Window {
@@ -76,7 +76,8 @@ test('loads Details directly and after refresh, then uses the Compare and Queue 
   await page.reload()
   await expect(heading).toBeVisible()
   await expect(page.getByText('Resubmitted', { exact: true }).first()).toBeVisible()
-  await expectNoWorkflowActions(page)
+  await expect(page.getByRole('button', { name: 'Claim for Review' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'End Process' })).toHaveCount(0)
   const main = page.getByRole('main')
   for (const metadata of [
     'Riverbend Tea Estate (EST-002)', 'East Hills (DIV-005)', 'Hiruni Nadeesha (USR-009)',
@@ -213,7 +214,7 @@ test('ignores a late Details read after switching observations and reads afresh 
   await finishRead(returnRead)
   await expect(page.getByRole('heading', { name: 'Observation Review · OBS-005' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Revision 2 · OBSR-005-2' })).toBeVisible()
-  await expectNoWorkflowActions(page)
+  await expect(page.getByRole('button', { name: 'Claim for Review' })).toBeVisible()
   expect(unexpectedRequests).toEqual([])
 })
 
@@ -291,7 +292,8 @@ for (const [observationId, caseId, diagnosis] of [
     } else {
       await expect(referral.getByRole('heading', { name: 'Recorded expert diagnosis' })).toHaveCount(0)
     }
-    await expectNoWorkflowActions(page)
+    await expect(page.getByRole('button', { name: 'End Process' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /record diagnosis|close case/i })).toHaveCount(0)
   })
 }
 

@@ -34,6 +34,11 @@ for (const width of [320, 1280]) {
     await expect(page.getByText('FM-B01-outside', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('link', { name: observationId, exact: true })).toHaveAttribute('href', `/dev/reviews/observations/${encodeURIComponent(observationId)}`)
     await noPageOverflow()
+    if (width === 1280) {
+      const awaiting = await page.getByRole('region', { name: 'Awaiting review', exact: true }).boundingBox()
+      const corrections = await page.getByRole('region', { name: 'Open corrections', exact: true }).boundingBox()
+      expect(awaiting?.height).toBe(corrections?.height)
+    }
     await page.screenshot({ path: testInfo.outputPath('dashboard.png'), fullPage: true })
 
     await page.getByRole('main').getByRole('link', { name: /^Awaiting review\b/ }).click()
@@ -69,7 +74,15 @@ for (const width of [320, 1280]) {
     await longLink.scrollIntoViewIfNeeded()
     await expect(longLink).toBeInViewport()
     await page.getByRole('searchbox', { name: 'Search observations' }).fill('not recorded in this workspace')
-    await expect(page.getByRole('heading', { name: 'No observations match these filters' })).toBeVisible()
+    const emptyHeading = page.getByRole('heading', { name: 'No observations match these filters' })
+    await expect(emptyHeading).toBeVisible()
+    const emptyBounds = await emptyHeading.boundingBox()
+    const scrollBounds = await scroll.boundingBox()
+    expect(emptyBounds && scrollBounds && emptyBounds.x >= scrollBounds.x && emptyBounds.x + emptyBounds.width <= scrollBounds.x + scrollBounds.width).toBe(true)
+    const searchBounds = await page.getByRole('searchbox', { name: 'Search observations' }).boundingBox()
+    const panelBounds = await page.getByRole('tabpanel', { name: /^Submitted/ }).boundingBox()
+    expect(searchBounds && panelBounds && searchBounds.x + searchBounds.width <= panelBounds.x + panelBounds.width).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('queue-empty.png'), fullPage: true })
     await page.getByRole('button', { name: 'Reset filters' }).click()
     await assertPanel(selected, /^Submitted/)
     await noPageOverflow()

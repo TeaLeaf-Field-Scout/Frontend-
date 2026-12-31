@@ -2,7 +2,7 @@ import { AppProviders } from '../providers/AppProviders'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AppError } from '@/shared/api'
 import { createAppRoutes } from './routes'
 
@@ -26,6 +26,7 @@ const session = {
 } as const
 
 beforeEach(() => vi.resetAllMocks())
+afterEach(() => vi.unstubAllEnvs())
 
 function open(path = '/login') {
   const router = createMemoryRouter(createAppRoutes(), { initialEntries: [path] })
@@ -72,6 +73,7 @@ test('keeps the challenge pending after a rejected code and signs in after verif
 })
 
 test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s in directly without opening MFA pages', async (role) => {
+  vi.stubEnv('VITE_DATA_SOURCE', 'fixtures')
   auth.signIn.mockResolvedValue({
     status: 'signed_in',
     session: {
@@ -83,8 +85,9 @@ test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s
   const { router, user } = open()
   await submitPassword(user)
 
-  expect(await screen.findByRole('heading', { name: 'TeaLeaf Field Scout' })).toBeVisible()
-  expect(router.state.location.pathname).toBe('/home')
+  expect(await screen.findByRole('link', { name: 'TeaLeaf Field Scout home' })).toBeVisible()
+  if (role === 'SUPERVISOR') expect(await screen.findByRole('heading', { name: 'Supervisor Dashboard' }, { timeout: 6000 })).toBeVisible()
+  expect(router.state.location.pathname).toBe(role === 'SUPERVISOR' ? '/reviews/dashboard' : '/home')
   expect(auth.verifyMfa).not.toHaveBeenCalled()
   expect(auth.startMfaEnrollment).not.toHaveBeenCalled()
 })
