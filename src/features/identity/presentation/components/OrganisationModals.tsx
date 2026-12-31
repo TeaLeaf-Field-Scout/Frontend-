@@ -1,3 +1,5 @@
+import { useIdentityServices } from '../services/identityServices'
+import { isAppError } from '@/shared/api'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -24,6 +26,7 @@ const estateSchema = z.object({
   name: z.string().trim().min(1, 'Estate name is required'),
   region: z.string().trim().min(1, 'Region is required'),
   status,
+  reason: z.string().trim().min(1, "Enter a reason").max(500).optional(),
 })
 
 type EstateValues = z.infer<typeof estateSchema>
@@ -46,6 +49,7 @@ function EstateForm({ estate, onClose, onSaved }: Omit<EstateFormModalProps, 'op
   const toast = useToast()
   const create = useCreateEstate()
   const update = useUpdateEstate()
+  const { live } = useIdentityServices()
   const mutation = estate ? update : create
   const [pendingValues, setPendingValues] = useState<EstateValues | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
@@ -73,10 +77,14 @@ function EstateForm({ estate, onClose, onSaved }: Omit<EstateFormModalProps, 'op
         setPendingValues(null)
         const fields = fieldErrorsOf(error)
         if (fields.name) setError('name', { type: 'server', message: fields.name })
-        else setFailure(error)
+        else setFailure(live && statusChanged && values.status === 'inactive' && isAppError(error) && error.status === 409
+          ? 'Reload this location and check its assignments and active divisions before trying again.'
+          : live && statusChanged && values.status === 'inactive' && isAppError(error) && error.status === 503
+          ? 'Disabling requires clearance from connected services. Clearance could not be confirmed. Keep this location active until those checks are available.'
+          : error)
       },
     }
-    if (estate) update.mutate({ id: estate.id, input: values }, handlers)
+    if (estate) update.mutate({ id: estate.id, input: live ? {...values,recordId:estate.recordId,version:estate.version} : values }, handlers)
     else create.mutate(values, handlers)
   }
 
@@ -107,12 +115,13 @@ function EstateForm({ estate, onClose, onSaved }: Omit<EstateFormModalProps, 'op
         <form id="estate-form" className={styles.form} onSubmit={onSubmit} noValidate>
           {failure !== null && (
             <Banner tone="error" title="The estate was not saved">
-              {errorMessage(failure)}
+              {typeof failure === 'string' ? failure : errorMessage(failure)}
             </Banner>
           )}
+          {live && <TextField label="Reason" required error={errors.reason?.message} {...register("reason")} />}
           <TextField label="Estate name" required placeholder="Enter value" error={errors.name?.message} {...register('name')} />
           <TextField label="Region" required placeholder="Enter value" error={errors.region?.message} {...register('region')} />
-          <SelectField label="Status" options={STATUS_OPTIONS} {...register('status')} />
+          {(!live || estate) && <SelectField label="Status" options={STATUS_OPTIONS} {...register('status')} />}
         </form>
       </Modal>
       <ConfirmDialog
@@ -125,7 +134,7 @@ function EstateForm({ estate, onClose, onSaved }: Omit<EstateFormModalProps, 'op
       >
         <p className={styles.muted}>
           You are changing this estate from {statusLabel(estate?.status)} to {statusLabel(pendingValues?.status)}. Status changes require
-          administrator confirmation. Existing observations, evidence and division IDs are not rewritten.
+          administrator confirmation. Disabling requires no active divisions, no current assignments and clearance from dependent services.
         </p>
       </ConfirmDialog>
     </>
@@ -138,6 +147,7 @@ const divisionSchema = z.object({
   name: z.string().trim().min(1, 'Division name is required'),
   estateId: z.string().min(1, 'Estate is required'),
   status,
+  reason: z.string().trim().min(1, "Enter a reason").max(500).optional(),
 })
 
 type DivisionValues = z.infer<typeof divisionSchema>
@@ -162,6 +172,7 @@ function DivisionForm({ estates, division, defaultEstateId, onClose, onSaved }: 
   const toast = useToast()
   const create = useCreateDivision()
   const update = useUpdateDivision()
+  const { live } = useIdentityServices()
   const mutation = division ? update : create
   const [pendingValues, setPendingValues] = useState<DivisionValues | null>(null)
   const [failure, setFailure] = useState<unknown>(null)
@@ -197,10 +208,14 @@ function DivisionForm({ estates, division, defaultEstateId, onClose, onSaved }: 
         const fields = fieldErrorsOf(error)
         if (fields.name) setError('name', { type: 'server', message: fields.name })
         else if (fields.estateId) setError('estateId', { type: 'server', message: fields.estateId })
-        else setFailure(error)
+        else setFailure(live && statusChanged && values.status === 'inactive' && isAppError(error) && error.status === 409
+          ? 'Reload this location and check its assignments and active divisions before trying again.'
+          : live && statusChanged && values.status === 'inactive' && isAppError(error) && error.status === 503
+          ? 'Disabling requires clearance from connected services. Clearance could not be confirmed. Keep this location active until those checks are available.'
+          : error)
       },
     }
-    if (division) update.mutate({ id: division.id, input: { name: values.name, status: values.status } }, handlers)
+    if (division) update.mutate({ id: division.id, input: { name: values.name, status: values.status,...(live ? {recordId:division.recordId,version:division.version,reason:values.reason}:{}) } }, handlers)
     else create.mutate(values, handlers)
   }
 
@@ -231,9 +246,10 @@ function DivisionForm({ estates, division, defaultEstateId, onClose, onSaved }: 
         <form id="division-form" className={styles.form} onSubmit={onSubmit} noValidate>
           {failure !== null && (
             <Banner tone="error" title="The division was not saved">
-              {errorMessage(failure)}
+              {typeof failure === 'string' ? failure : errorMessage(failure)}
             </Banner>
           )}
+          {live && <TextField label="Reason" required error={errors.reason?.message} {...register("reason")} />}
           <TextField label="Division name" required placeholder="Enter value" error={errors.name?.message} {...register('name')} />
           {division ? (
             <TextField
@@ -252,7 +268,7 @@ function DivisionForm({ estates, division, defaultEstateId, onClose, onSaved }: 
               {...register('estateId')}
             />
           )}
-          <SelectField label="Status" options={DIVISION_STATUS_OPTIONS} {...register('status')} />
+          {(!live || division) && <SelectField label="Status" options={DIVISION_STATUS_OPTIONS} {...register('status')} />}
         </form>
       </Modal>
       <ConfirmDialog
@@ -267,7 +283,7 @@ function DivisionForm({ estates, division, defaultEstateId, onClose, onSaved }: 
         <p className={styles.muted}>
           You are changing this division from {statusLabel(division?.status, 'Disabled')} to {statusLabel(pendingValues?.status, 'Disabled')}.
           {pendingValues?.status === 'inactive'
-            ? ' Under the offline precedence rules in Implementation Baseline v3.8, captures made before a division is disabled can still be accepted and marked inactive_at_submission; captures without provable timing go to quarantine for a supervisor decision.'
+            ? ' Disabling requires all assignments to be cleared and dependent services to confirm that this division can be retired.'
             : ''}{' '}
           Original evidence and division IDs are never rewritten.
         </p>

@@ -45,7 +45,7 @@ export const ADMIN_NAVIGATION: RoleNavigation = {
       {
         label: 'Security & Governance',
         items: [
-          { label: 'Device Sessions', to: '/admin/device-sessions', icon: 'phone' },
+          { label: 'Active Sessions', to: '/admin/device-sessions', icon: 'phone' },
           { label: 'Security Center', to: '/admin/security', icon: 'lock' },
           { label: 'Audit Logs', to: '/admin/audit-logs', icon: 'file' },
         ],

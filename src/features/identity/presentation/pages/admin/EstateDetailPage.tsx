@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
+import { useIdentityServices } from '../../services/identityServices'
+import { useViewer } from '../../services/queries'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
@@ -34,7 +37,10 @@ const TABS = [
 /** ID-10 Estate Detail (Figma 16:865 and the EST-001 / EST-003 variants). */
 export function EstateDetailPage() {
   const { estateId = '' } = useParams()
-  const query = useEstateDetail(estateId)
+  const { live } = useIdentityServices()
+  const { can, profile } = useViewer()
+  const allowed = !live || (can('identity.users.manage') && can('identity.organization.manage'))
+  const query = useEstateDetail(estateId, allowed)
   usePageBreadcrumbs(
     query.data
       ? [
@@ -45,21 +51,29 @@ export function EstateDetailPage() {
       : null,
   )
   return (
-    <div className={styles.page}>
-      <QueryBoundary query={query}>{(detail) => <EstateDetailView detail={detail} />}</QueryBoundary>
+    <div className={styles.workspace}>
+      {!allowed ? <p role="status">{profile.isError ? 'Unable to verify access.' : profile.isPending ? 'Checking access...' : 'Organization management access required.'}</p> : <QueryBoundary query={query}>{(detail) => <EstateDetailView detail={detail} />}</QueryBoundary>}
     </div>
   )
 }
 
 function EstateDetailView({ detail }: { detail: EstateDetail }) {
   const { estate } = detail
+  const { live } = useIdentityServices()
+  const { key } = useViewer()
+  const team = useQuery({
+    queryKey: [...key, 'team', estate.recordId],
+    enabled: !!live && !!estate.recordId,
+    queryFn: () => live!.team({ estateId: estate.recordId! }),
+    retry: false,
+  })
   const [tab, setTab] = useState<TabId>('overview')
   const [editing, setEditing] = useState(false)
   const [addingDivision, setAddingDivision] = useState(false)
   const estates = useEstates()
   const navigate = useNavigate()
   const relative = useRelativeTime()
-  const { illustrative } = useDemoWording()
+  const { illustrative,demo } = useDemoWording()
   const activeDivisions = detail.divisions.filter((division) => division.status === 'active').length
 
   const divisionsCard = (
@@ -80,7 +94,7 @@ function EstateDetailView({ detail }: { detail: EstateDetail }) {
         columns={[
           { id: 'division', header: 'Division', cell: (division) => <span className={styles.idStrong}>{division.name}</span> },
           { id: 'id', header: 'ID', cell: (division) => <span className={styles.muted}>{division.id}</span> },
-          { id: 'workers', header: 'Field workers', cell: (division) => division.fieldWorkers.length },
+          ...(demo ? [{ id: 'workers', header: 'Field workers', cell: (division: DivisionSummary) => division.fieldWorkers.length }] : []),
           { id: 'status', header: 'Status', cell: (division) => <StatusBadge status={division.status} inactiveLabel="Disabled" /> },
         ]}
       />
@@ -89,11 +103,13 @@ function EstateDetailView({ detail }: { detail: EstateDetail }) {
 
   const teamCard = (
     <Card title="Team">
-      {detail.team.length === 0 ? (
-        <p className={styles.caption}>No supervisors, experts or field workers are assigned to this estate.</p>
+      {live && team.isError ? <p role="alert">Team could not be loaded. <button className={styles.textButton} onClick={() => void team.refetch()}>Retry</button></p>
+        : live && team.isPending ? <p role="status">Loading team...</p>
+        : (live ? team.data?.length : detail.team.length) === 0 ? (
+        <p className={styles.caption}>{demo ? 'No supervisors, experts or field workers are assigned to this estate.' : 'No active employees assigned.'}</p>
       ) : (
         <ul className={detailStyles.team}>
-          {detail.team.map((member) => (
+          {(team.data ?? detail.team).map((member) => (
             <li key={member.id} className={detailStyles.member}>
               <Avatar name={member.fullName} size={40} />
               <span>
@@ -102,7 +118,7 @@ function EstateDetailView({ detail }: { detail: EstateDetail }) {
                 </Link>
                 <span className={styles.muted}>
                   {ROLE_LABELS[member.role]}
-                  {member.role === 'FIELD_WORKER' && member.divisionIds.length > 0 && ` · ${member.divisionIds.join(', ')}`}
+                  {member.role === 'FIELD_WORKER' && 'divisionIds' in member && member.divisionIds.length > 0 && ` · ${member.divisionIds.join(', ')}`}
                 </span>
               </span>
             </li>
@@ -115,7 +131,7 @@ function EstateDetailView({ detail }: { detail: EstateDetail }) {
   const activityCard = (
     <Card title={`Recent estate activity${illustrative}`}>
       {detail.activity.length === 0 ? (
-        <p className={styles.caption}>No administrative activity is recorded for this estate.</p>
+        <p className={styles.caption}>{demo ? 'No administrative activity is recorded for this estate.' : 'Activity unavailable'}</p>
       ) : (
         <Timeline
           label="Recent estate activity"
@@ -156,16 +172,16 @@ function EstateDetailView({ detail }: { detail: EstateDetail }) {
           </>
         }
       />
-      <Tabs items={TABS} value={tab} onChange={setTab} label="Estate sections" idBase="estate-detail" />
+      <Tabs items={live ? TABS.filter(item => item.id !== 'activity') : TABS} value={tab} onChange={setTab} label="Estate sections" idBase="estate-detail" />
       <div {...tabPanelProps('estate-detail', tab)} className={styles.stack}>
         {tab === 'overview' && (
           <>
             <div className={cx(styles.kpiRow, detailStyles.kpiRow3)}>
               <KpiCard label="Total divisions" value={detail.divisions.length} caption={`${activeDivisions} active`} icon="layers" tone="success" />
-              <KpiCard label="Assigned employees" value={detail.team.length} caption="Active supervisors, experts and field workers" icon="users" tone="info" />
+              <KpiCard label="Assigned employees" value={demo ? detail.team.length : team.isSuccess ? team.data.length : '\u2014'} caption={demo ? 'Active supervisors, experts and field workers' : team.isSuccess ? 'Field workers: ' + team.data.filter(m => m.role === 'FIELD_WORKER').length : team.isError ? 'Team could not be loaded' : 'Loading team...'} icon="users" tone="info" />
               <KpiCard
                 label="Estate status"
-                value={estate.status === 'active' ? 'Active' : 'Inactive'}
+                value={<span className={styles.caption}><StatusBadge status={estate.status} /></span>}
                 caption={estate.status === 'active' ? 'Accepting new divisions' : 'No new divisions can be added'}
                 icon="shield"
                 tone={estate.status === 'active' ? 'success' : 'warning'}

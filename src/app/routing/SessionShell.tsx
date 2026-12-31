@@ -7,7 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient } from '../providers/queryClient'
 import { usePersonalProfile } from '@/features/identity'
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { canManageIdentity, readWorkspaceAccess } from '@/features/identity/http'
 import { ADMIN_NAVIGATION } from './navigation'
 import { Button, Card, PageHeader, useToast } from '@/shared/components'
@@ -24,7 +24,7 @@ const reporting = { demo: false, localReports: async () => contractPending('anal
 const title = 'TeaLeaf Field Scout'
 const navigation: RoleNavigation = {
   groups: [
-    { label: 'Overview', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
+    { label: 'Home', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
     ...(import.meta.env.DEV &&
     import.meta.env.VITE_DATA_SOURCE === 'fixtures'
     ? reviewPreviewNavigation.groups
@@ -132,9 +132,6 @@ export function WorkspaceHome() {
     const timer = window.setTimeout(() => markExpired(deadline), Math.max(0, deadline - Date.now()))
     return () => window.clearTimeout(timer)
   }, [deadline])
-  if (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session?.source === 'fixtures' && session.user.role === 'SUPERVISOR') {
-    return <Suspense fallback={loading}><ReviewDashboard /></Suspense>
-  }
   if (context.isPending) return <p role="status">Checking workspace access...</p>
   if (context.isError) return <PageHeader title="Unable to verify workspace access"
     actions={<Button onClick={() => void context.refetch()}>Retry</Button>} />
@@ -158,12 +155,23 @@ export function WorkspaceHome() {
   </>
 }
 
+export function FixtureSupervisorHome() {
+  const { session } = useSession()
+  if (session?.source !== 'fixtures') return <AccessDeniedPage />
+  return <><HomeHeader /><Outlet /></>
+}
+
 export function HomePage() {
-  const { session, signOut } = useSession()
-  const toast = useToast()
+  const { session } = useSession()
   if (session && (session.source === 'api' || (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session.user.role === 'SUPERVISOR')) && session.user.role !== 'ADMINISTRATOR') {
     return <Navigate to={ROLE_HOME_PATH[session.user.role]} replace />
   }
+  return <HomeHeader />
+}
+
+function HomeHeader() {
+  const { session, signOut } = useSession()
+  const toast = useToast()
   async function onSignOut() {
     try {
       await signOut()

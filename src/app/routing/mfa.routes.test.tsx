@@ -2,7 +2,7 @@ import { AppProviders } from '../providers/AppProviders'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AppError } from '@/shared/api'
 import { createAppRoutes } from './routes'
 
@@ -26,6 +26,7 @@ const session = {
 } as const
 
 beforeEach(() => vi.resetAllMocks())
+afterEach(() => vi.unstubAllEnvs())
 
 function open(path = '/login') {
   const router = createMemoryRouter(createAppRoutes(), { initialEntries: [path] })
@@ -72,6 +73,7 @@ test('keeps the challenge pending after a rejected code and signs in after verif
 })
 
 test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s in directly without opening MFA pages', async (role) => {
+  vi.stubEnv('VITE_DATA_SOURCE', 'fixtures')
   auth.signIn.mockResolvedValue({
     status: 'signed_in',
     session: {
@@ -84,12 +86,18 @@ test.each(['SUPERVISOR', 'DISEASE_EXPERT', 'REPORTING_USER'] as const)('signs %s
   await submitPassword(user)
 
   expect(await screen.findByRole('link', { name: 'TeaLeaf Field Scout home' })).toBeVisible()
+  if (role === 'SUPERVISOR') expect(await screen.findByRole('heading', { name: 'Supervisor Dashboard' }, { timeout: 6000 })).toBeVisible()
   expect(router.state.location.pathname).toBe(role === 'SUPERVISOR' ? '/reviews/dashboard' : '/home')
   expect(auth.verifyMfa).not.toHaveBeenCalled()
   expect(auth.startMfaEnrollment).not.toHaveBeenCalled()
 })
 
 test('asks for an enrollment grant only after verified credentials and keeps it transient', async () => {
+  auth.startMfaEnrollment.mockResolvedValue({
+    qrCodeImage: null,
+    setupKey: 'synthetic-setup',
+    accountLabel: null,
+  })
   auth.signIn.mockRejectedValueOnce(
     new AppError('forbidden', 'Authorization required', {
       status: 403,
@@ -127,6 +135,7 @@ test('asks for an enrollment grant only after verified credentials and keeps it 
     enrollmentAuthorization: authorization,
   })
   expect(router.state.location.pathname).toBe('/login/mfa-setup')
+  expect(await screen.findByText('synthetic-setup')).toBeVisible()
   expect(screen.queryByLabelText('Administrator enrollment authorization')).toBeNull()
   expect(localStorage.length).toBe(0)
   expect(sessionStorage.length).toBe(0)

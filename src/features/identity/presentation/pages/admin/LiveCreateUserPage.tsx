@@ -16,14 +16,21 @@ export function submissionError(error: unknown) {
     if (error.status === 401) return 'Your session has expired. Sign in again before creating an account.'
     if (error.status === 403) return 'Your session does not have permission to create accounts.'
     if (error.status === 429) return 'Too many registration attempts. Wait a minute before trying again.'
-    if (error.status === 409) return 'An account already has this email address. Ask the operator to check its activation status.'
+    if (error.status === 409)
+      return 'An account already has this email address. Ask the operator to check its activation status.'
   }
   return 'Creation could not be confirmed. Ask the operator to check for an existing account and verify invitation delivery before retrying.'
 }
 
 export function useProvisionAccount(provisionAccount?: ProvisionAccount) {
   const client = useQueryClient()
-  const creation = useMutation({ mutationFn: provisionAccount, retry: false, onSuccess: () => { void client.invalidateQueries({queryKey:['identity']}) } })
+  const creation = useMutation({
+    mutationFn: provisionAccount,
+    retry: false,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['identity'] })
+    },
+  })
   const submitting = useRef(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -37,9 +44,14 @@ export function useProvisionAccount(provisionAccount?: ProvisionAccount) {
     if (!fullName || !role) return
 
     submitting.current = true
-    creation.mutate({ fullName, email, role }, {
-      onSettled: () => { submitting.current = false },
-    })
+    creation.mutate(
+      { fullName, email, role },
+      {
+        onSettled: () => {
+          submitting.current = false
+        },
+      },
+    )
   }
 
   return { creation, submit }

@@ -108,27 +108,32 @@ export interface CreatedUser {
 }
 
 export interface EstateSummary {
+  recordId?: string
+  version?: number
   id: EstateId
   name: string
   region: string
   status: RecordStatus
   divisionCount: number
-  observationCount: number
+  observationCount: number | null
   supervisor: PersonRef | null
   expert: PersonRef | null
 }
 
 export interface DivisionSummary {
+  parentId?: string
+  recordId?: string
+  version?: number
   id: DivisionId
   name: string
   estateId: EstateId
   estateName: string
   status: RecordStatus
   fieldWorkers: PersonRef[]
-  observationCount: number
-  verifiedCount: number
+  observationCount: number | null
+  verifiedCount: number | null
   /** Submitted or in review. */
-  pendingReviewCount: number
+  pendingReviewCount: number | null
 }
 
 export interface TeamMember extends PersonRef {

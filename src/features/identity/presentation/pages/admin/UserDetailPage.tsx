@@ -1,3 +1,4 @@
+import { Assigned, AssignedScope } from './LivePanels'
 import { useQuery } from '@tanstack/react-query'
 import type { DirectoryEntry } from '../../../infrastructure/liveManagement'
 import { useState } from 'react'
@@ -5,6 +6,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import {
   Avatar,
   Banner,
+  Button,
   ButtonLink,
   Card,
   DataTable,
@@ -16,6 +18,7 @@ import {
   usePageBreadcrumbs,
 } from '@/shared/components'
 import { ROLE_LABELS } from '@/shared/types'
+import { localDateTime as formatDateTime } from '../../components/helpers'
 import { formatIsoDate } from '@/shared/utilities/format'
 import type { DeviceSession, InvitationStatus, UserDetail } from '../../../domain/models'
 import { roleDefinition } from '../../../domain/roles'
@@ -24,7 +27,7 @@ import { preferredLanguageLabel } from '../../../domain/userFields'
 import { useSession } from '../../session/sessionContext'
 import { QueryBoundary, RoleBadge, SessionStatusBadge, StatusBadge } from '../../components/common'
 import { userPath, activityLink, divisionPath, estatePath, useDemoWording, useRelativeTime } from '../../components/helpers'
-import { useUserDetail } from '../../services/queries'
+import { useUserDetail, useViewer } from '../../services/queries'
 import styles from '../../components/identity.module.css'
 
 type TabId = 'overview' | 'scope' | 'sessions' | 'activity'
@@ -71,7 +74,8 @@ export function UserDetailPage() {
 
   const { userId = '' } = useParams()
   const query = useUserDetail(userId)
-  const account = useQuery({ queryKey: ['identity','entry',userId], enabled: !!live, queryFn: () => live!.detail(userId) })
+  const { key } = useViewer()
+  const account = useQuery({ queryKey: [...key, 'entry', userId], enabled: !!live, queryFn: () => live!.detail(userId) })
   const name = live ? account.data?.fullName : query.data?.user.fullName
   usePageBreadcrumbs(
     name
@@ -83,8 +87,10 @@ export function UserDetailPage() {
       : null,
   )
   return (
-    <div className={styles.page}>
-      {live ? <QueryBoundary query={account}>{entry => <UserDetailView key={entry.id} detail={entry} />}</QueryBoundary>
+    <div className={styles.workspace}>
+      {live ? <QueryBoundary query={account}>{entry => entry.id === userId
+          ? <UserDetailView key={JSON.stringify([...key, entry.id])} detail={entry} />
+          : <p role="alert">Account unavailable</p>}</QueryBoundary>
         : <QueryBoundary query={query}>{detail => <UserDetailView detail={detail} />}</QueryBoundary>}
     </div>
   )
@@ -302,6 +308,21 @@ function UserDetailView({ detail }: { detail: UserDetail | DirectoryEntry }) {
   const { live } = useLiveServices()
   const api = 'companyUserId' in detail
   const user = api ? detail : detail.user
+  const { key, can, editRestriction, profile } = useViewer()
+  const reason = api ? editRestriction(user) : null
+  const staffAccess = api && !!live && can('identity.users.manage') && can('identity.staff.manage')
+  const staff = useQuery({
+    queryKey: [...key, 'staff', user.id],
+    queryFn: () => live!.staff(user.id),
+    enabled: staffAccess,
+    retry: false,
+  })
+  const employeeId = profile.isPending ? 'Checking access...'
+    : profile.isError ? 'Unavailable'
+    : !staffAccess ? 'Restricted'
+    : staff.isPending ? 'Loading...'
+    : staff.isError ? 'Unavailable'
+    : staff.data.employeeId ?? 'Not assigned'
   const publicId = api ? detail.companyUserId : detail.user.id
   const created = user.createdAt ? formatIsoDate(user.createdAt) : 'Unavailable'
   const email = user.email ?? 'Unavailable'
@@ -310,8 +331,10 @@ function UserDetailView({ detail }: { detail: UserDetail | DirectoryEntry }) {
       <PageHeader
         back={{ to: '/admin/users', label: 'Back to users' }}
         title={user.fullName}
-        subtitle={`${publicId} · ${ROLE_LABELS[user.role]} · ${email}`}
-        actions={!api &&
+        subtitle={api ? undefined : `${publicId} · ${ROLE_LABELS[user.role]} · ${email}`}
+        actions={api ? (reason
+          ? <Button disabled icon="edit" aria-describedby="edit-restriction">Edit user</Button>
+          : <ButtonLink to={userPath(user.id) + '/edit'} icon="edit">Edit user</ButtonLink>) :
           <>
             <ButtonLink to={`/admin/device-sessions?user=${user.id}`} variant="destructiveOutline" icon="lock">
               Revoke sessions
@@ -322,45 +345,64 @@ function UserDetailView({ detail }: { detail: UserDetail | DirectoryEntry }) {
           </>
         }
       />
+      {reason && <p id="edit-restriction" className={styles.caption} role="status">{reason}</p>}
       <div className={styles.sideFirst}>
-        <Card>
+        <Card aria-label={api ? "Account identification" : undefined}>
           <div className={styles.profileCard}>
             <Avatar name={user.fullName} size={88} />
-            <h2 className={styles.profileName}>{user.fullName}</h2>
+            {api ? <strong>Company User ID: {publicId}</strong> : <h2 className={styles.profileName}>{user.fullName}</h2>}
             <div className={styles.badgeRow}>
               <RoleBadge role={user.role} />
               {status}
             </div>
+            {!api && <>
             <hr className={styles.divider} />
             <div className={styles.fullWidth}>
               <DescriptionList
                 items={[
                   { label: 'User ID', value: publicId },
                   { label: 'Email', value: email },
-                  { label: 'Estate', value: api ? 'Unavailable' : estateValue(detail) },
-                  api ? { label: 'Role', value: ROLE_LABELS[user.role] } : user.role === 'FIELD_WORKER'
+                  { label: 'Estate', value: estateValue(detail) },
+                  user.role === 'FIELD_WORKER'
                     ? { label: 'Mobile sync', value: 'Separate from review status' }
                     : { label: 'Scope type', value: user.role === 'ADMINISTRATOR' ? 'All estates' : 'Estate-level scope' },
                   { label: 'Created', value: created },
                 ]}
               />
             </div>
+            </>}
           </div>
         </Card>
         <div className={styles.stack}>
-          <Tabs items={TABS} value={tab} onChange={setTab} label="User sections" idBase="user-detail" />
+          <Tabs items={api ? TABS.filter(t => t.id === 'overview' || t.id === 'scope') : TABS} value={tab} onChange={setTab} label="User sections" idBase="user-detail" />
           <div {...tabPanelProps('user-detail', tab)} className={styles.stack}>
             {api ? <>
-              {tab === 'overview' && <Card title="Account overview"><DescriptionList columns={3} items={[
-                {label:'Full name',value:user.fullName},{label:'Role',value:ROLE_LABELS[user.role]},
-                {label:'Status',value:status},{label:'User ID',value:publicId},{label:'Email',value:email},{label:'Created',value:created}
-              ]} /></Card>}
-              {tab === 'overview' && live && <AccountActions live={live} />}
-              {tab === 'scope' && <Card title="Scope assignments">
-                {user.role === 'ADMINISTRATOR' ? 'Organizational assignments are unavailable.' :
-                  <Link className={styles.link} to={userPath(user.id) + '/scope'}>Manage scopes</Link>}
-              </Card>}
-              {(tab === 'activity' || tab === 'sessions') && <Card title={tab === 'activity' ? 'Recent activity' : 'Device sessions'}>Unavailable for this account.</Card>}
+              {tab === 'overview' && (
+                <Card title="Personal and staff information" className={styles.accountSection}>
+                  <DescriptionList columns={2} items={[
+                    { label: 'Registered email', value: email },
+                    { label: 'Employee ID', value: employeeId },
+                  ]} />
+                </Card>
+              )}
+              {(tab === 'overview' || tab === 'scope') && live && (
+                <Card title="Organization assignments" className={styles.accountSection}>
+                  {user.role === 'ADMINISTRATOR' ? 'Not applicable' : <>
+                    <DescriptionList items={[{ label: 'Estate / division', value: <AssignedScope live={live} id={user.id} /> }]} />
+                    {(can('identity.organization.manage') || user.role === 'SUPERVISOR') && <Link className={styles.link} to={userPath(user.id) + '/scope'}>Manage scopes</Link>}
+                  </>}
+                </Card>
+              )}
+              {tab === 'overview' && live && <>
+                <Card title="Account information">
+                  <DescriptionList columns={2} items={[
+                    { label: 'Created', value: formatDateTime(detail.createdAt) },
+                    { label: 'Status', value: status },
+                  ]} />
+                </Card>
+                <Assigned live={live} id={user.id} />
+                <AccountActions live={live} target={detail} />
+              </>}
             </> : <PreviewSections detail={detail} tab={tab} />}
           </div>
         </div>

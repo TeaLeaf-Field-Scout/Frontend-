@@ -221,6 +221,7 @@ export function createLiveHttpAuthAdapter(client?: HttpClient): AuthPort {
 export function createLivePasswordRecoveryAdapter(): PasswordRecoveryPort {
   const http = createHttpClient({ baseUrl: () => apiOrigin('identity'), timeoutMs: 15000, getAccessToken })
   return {
+    async remindUserId(email){await http.post('/api/v1/auth/user-id/forgot',{email},z.union([z.literal(''),z.undefined()]))},
     async requestReset(userId, signal) {
       const response = await http.post('/api/v1/auth/password/forgot', { companyUserId: userId }, z.object({
         recoveryId: z.string(),

@@ -14,14 +14,21 @@ function rejectPassword(newPassword: string, confirmPassword: string) {
 }
 
 export interface PasswordRecoveryUseCases {
+  remindUserId?: PasswordRecoveryPort['remindUserId']
   requestReset(userId: string, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
   resendCode(recovery: PasswordRecoveryRequest, signal?: AbortSignal): Promise<PasswordRecoveryRequest>
   verifyCode(recovery: PasswordRecoveryRequest, code: string, signal?: AbortSignal): Promise<ResetAuthorization>
-  completeReset(authorization: ResetAuthorization, newPassword: string, confirmPassword: string, signal?: AbortSignal): Promise<void>
+  completeReset(
+    authorization: ResetAuthorization,
+    newPassword: string,
+    confirmPassword: string,
+    signal?: AbortSignal,
+  ): Promise<void>
 }
 
 export function createPasswordRecoveryUseCases(port: PasswordRecoveryPort): PasswordRecoveryUseCases {
   return {
+    ...(port.remindUserId ? { remindUserId: port.remindUserId.bind(port) } : {}),
     async requestReset(userId, signal) {
       rejectField('userId', userIdError(userId))
       return port.requestReset(normaliseCompanyUserId(userId), signal)

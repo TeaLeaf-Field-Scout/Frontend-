@@ -50,6 +50,7 @@ const previewMarkers = [
   'Development Preview',
   'Compare submitted snapshots',
   'Observation Review ·',
+  // The live Supervisor now uses the owner dashboard. Check its guard below.
   'Correction Queue',
   'View correction requests and their recorded revision status.',
   'Recorded counts in this preview workspace',
@@ -115,6 +116,9 @@ try {
   await page.goto(`${url}#/home`)
   await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
   await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
+  await page.goto(`${url}#/reviews/dashboard`)
+  await expect(page).toHaveURL(`${url}#/login?next=%2Freviews%2Fdashboard`)
+  await expect(page.getByRole('heading', { name: 'Supervisor Dashboard' })).toHaveCount(0)
   const navigation = page.getByRole('navigation', { name: 'Main' })
   const homeNavigation = navigation.getByRole('link', { name: 'Home', exact: true })
   const reviewNavigation = navigation.getByRole('link', { name: /^(Dashboard|Fieldwork Assignments|Observation Review|Corrections|Expert Referrals|Quarantine|Division Operational Quarantine|Decision History)$/ })
@@ -132,7 +136,7 @@ try {
   await page.getByRole('link', { name: 'Go home', exact: true }).click()
   await expect(page).toHaveURL(`${url}#/login?next=%2Fhome`)
   await expect(page.getByRole('heading', { name: 'Welcome Back' })).toBeVisible()
-  console.log('Production Login, guarded Home redirect and all 27 fallbacks verified in Chromium.')
+  console.log(`Production Login, guarded Home redirect and all ${previewPaths.length} fallbacks verified in Chromium.`)
 } finally {
   await browser?.close()
   await server.close()

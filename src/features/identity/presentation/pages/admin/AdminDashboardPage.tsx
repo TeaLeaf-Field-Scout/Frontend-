@@ -1,3 +1,5 @@
+import {useEstates, useViewer} from '../../services/queries'
+import {AlertCount,Events} from './LivePanels'
 import { useQuery } from '@tanstack/react-query'
 import type { Statistics } from '../../../infrastructure/liveManagement'
 import { Link, useNavigate } from 'react-router'
@@ -31,7 +33,6 @@ const ROLE_COLOR: Record<UserRole, string> = {
 }
 
 /** Estate bar colours, in estate order (as on ID-09). */
-const ESTATE_COLORS = ['#2e7d32', '#7cb342', '#4f9d69']
 
 const headerDate = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -47,24 +48,25 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const NOT_REPORTED = '—'
 
 function KpiRow({ data }: { data: AdminDashboard | Statistics }) {
-  const alerts = useSecurityAlerts()
-  const configuration = useConfiguration()
+  const {live:service}=useIdentityServices()
+ const alerts = useSecurityAlerts(!service)
+  const configuration = useConfiguration(!service)
   const inactiveUsers = data.totalUsers - data.activeUsers
   const live = 'estateCount' in data
   const activeEstates = live ? data.estateCount : data.estates.filter((estate) => estate.status === 'active').length
   const inactiveDivisions = live ? null : data.divisionCount - data.activeDivisionCount
-  const alertCount = alerts.data ? alerts.data.alerts.length : null
-  const enabledRules = configuration.data ? enabledRuleCount(configuration.data.current.document) : null
+  const alertCount = live ? null : alerts.data ? alerts.data.alerts.length : null
+  const enabledRules = live ? null : configuration.data ? enabledRuleCount(configuration.data.current.document) : null
   return (
-    <div className={styles.kpiRow}>
+    <div className={live ? styles.dashboardMetrics : styles.kpiRow}>
       <Link to="/admin/users?status=all" className={styles.kpiLink}>
         <KpiCard label="Total users" value={data.totalUsers} caption={`${plural(data.usersByRole.filter((row) => row.count > 0).length, 'role')} in use`} icon="users" tone="info" />
       </Link>
-      <Link to="/admin/users" className={styles.kpiLink}>
+      <Link to="/admin/users?status=active" className={styles.kpiLink}>
         <KpiCard
           label="Active users"
           value={data.activeUsers}
-          caption={inactiveUsers === 0 ? 'All accounts active' : `${inactiveUsers} inactive`}
+          caption={live ? "Enabled accounts" : inactiveUsers === 0 ? 'All accounts active' : `${inactiveUsers} inactive`}
           icon="users"
           tone="success"
         />
@@ -91,12 +93,12 @@ function KpiRow({ data }: { data: AdminDashboard | Statistics }) {
         <KpiCard
           label={live ? 'Active sessions' : 'Active device sessions'}
           value={live ? data.activeSessions : data.activeDeviceSessions}
-          caption={live ? 'Across all accounts' : `${plural(data.revokedSessionsThisWeek, 'session')} revoked this week`}
+          caption={live ? 'All users, view my sessions' : `${plural(data.revokedSessionsThisWeek, 'session')} revoked this week`}
           icon="phone"
           tone="warning"
         />
       </Link>
-      <a href="#attention" className={styles.kpiLink} onClick={(event) => {
+      {!live && <a href="#attention" className={styles.kpiLink} onClick={(event) => {
         event.preventDefault()
         const target = document.getElementById('attention')
         target?.scrollIntoView({ block: 'start' })
@@ -109,33 +111,33 @@ function KpiRow({ data }: { data: AdminDashboard | Statistics }) {
           icon="alert"
           tone="warning"
         />
-      </a>
+      </a>}
       <Link to="/admin/security" className={styles.kpiLink}>
-        <KpiCard
+        {service?<AlertCount live={service}/>:<KpiCard
           label="Security alerts"
           value={alertCount ?? NOT_REPORTED}
-          caption={alerts.isPending ? 'Loading…' : alertCount === null ? 'Not reported by the source' : `${plural(alertCount, 'alert')} recorded`}
+          caption={live?"See personal alerts below":alerts.isPending ? 'Loading…' : alertCount === null ? 'Not reported by the source' : `${plural(alertCount, 'alert')} recorded`}
           icon="shield"
           tone="purple"
-        />
+        />}
       </Link>
-      <Link to="/admin/settings?tab=rules" className={styles.kpiLink}>
+      {!live && <Link to="/admin/settings?tab=rules" className={styles.kpiLink}>
         <KpiCard
           label="Enabled business rules"
           value={enabledRules ?? NOT_REPORTED}
-          caption={configuration.isPending ? 'Loading…' : enabledRules === null ? 'Configuration not available' : `of ${RULE_TEMPLATES.length} templates · not evaluated yet`}
+          caption={live?"Rules unavailable":configuration.isPending ? 'Loading…' : enabledRules === null ? 'Configuration not available' : `of ${RULE_TEMPLATES.length} templates · not evaluated yet`}
           icon="filter"
           tone="success"
         />
-      </Link>
+      </Link>}
     </div>
   )
 }
 
 function KpiSkeleton() {
   return (
-    <div className={styles.kpiRow} aria-busy="true" aria-label="Loading">
-      {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+    <div className={styles.dashboardMetrics} aria-busy="true" aria-label="Loading">
+      {[0, 1, 2, 3, 4, 5].map((index) => (
         <Card key={index}>
           <Skeleton width="50%" height={14} />
           <Skeleton width="30%" height={28} />
@@ -153,24 +155,24 @@ function KpiSkeleton() {
 export function AdminDashboardPage() {
   usePageBreadcrumbs([{ label: 'Administration', to: '/admin' }, { label: 'Dashboard' }])
   const { live } = useIdentityServices()
-  const preview = useAdminDashboard()
+  const preview = useAdminDashboard(!live)
   const statistics = useQuery({ queryKey: ['identity','statistics'], enabled: !!live, queryFn: () => live!.statistics() })
   const query = live ? statistics : preview
   const { clock, demo } = useIdentityServices()
   const exportAction = useExportAction('dashboard')
-  const navigate = useNavigate()
+
   const date = headerDate.format(clock.now()).replace(',', '')
 
   return (
-    <div className={styles.page}>
+    <div className={styles.workspace}>
       <PageHeader
         title="Administrator Dashboard"
         subtitle={`Identity, security, access and estate administration overview · ${demo ? `Demonstration reference date ${date}` : date}`}
         actions={
           <>
-            <Button variant="secondary" icon="download" onClick={exportAction.run} loading={exportAction.pending}>
+            {!live && <Button variant="secondary" icon="download" onClick={exportAction.run} loading={exportAction.pending}>
               Export
-            </Button>
+            </Button>}
             <ButtonLink to="/admin/users/new" icon="plus">
               Create user
             </ButtonLink>
@@ -181,21 +183,19 @@ export function AdminDashboardPage() {
       {query.isPending ? (
         <KpiSkeleton />
       ) : (
-        <SectionBoundary queries={[query]} unavailable="The Identity service does not provide dashboard counts yet, so no figures are shown.">
+        <SectionBoundary queries={[query]} unavailable="Dashboard counts unavailable.">
           {() => <KpiRow data={query.data!} />}
         </SectionBoundary>
       )}
 
       <QuickActionsCard />
 
-      <div className={dashboardStyles.row2}>
-        <SecurityAlertsCard securityLink />
-        <PendingActionsCard />
-      </div>
+      {!live && <div className={dashboardStyles.row2}><SecurityAlertsCard securityLink /><PendingActionsCard /></div>}
 
-      <div className={dashboardStyles.row3}>
+      <div className={live ? styles.securitySections : dashboardStyles.row3}>
         <Card title="Users by role" aria-label="Users by role" className={dashboardStyles.section}>
-          <SectionBoundary queries={[query]} unavailable="The Identity service does not report users by role yet.">
+          {live && statistics.isSuccess && <Link className={styles.link} to="/admin/users?status=pending">{statistics.data.pendingUsers} pending activation</Link>}
+          <SectionBoundary queries={[query]} unavailable="Role counts unavailable.">
             {() => (
               <BarList
                 label="Users by role"
@@ -204,7 +204,7 @@ export function AdminDashboardPage() {
             )}
           </SectionBoundary>
         </Card>
-        <ActivationSummaryCard />
+        {!live && <ActivationSummaryCard />}
         <Card
           title="Estate coverage"
           aria-label="Estate coverage"
@@ -215,21 +215,33 @@ export function AdminDashboardPage() {
             </Link>
           }
         >
-          <SectionBoundary queries={[preview]} unavailable="The Identity service does not provide estates yet.">
-            {() => (
-              <>
-                <BarList
-                  label="Divisions per estate"
-                  items={preview.data!.estates.map((estate, index) => ({
-                    id: estate.id,
-                    label: `${shortEstateName(estate.name)} · ${estate.region}`,
-                    value: estate.divisionCount,
-                    color: ESTATE_COLORS[index % ESTATE_COLORS.length],
-                  }))}
-                />
+{live?<LiveCoverage/>:<SectionBoundary queries={[preview]} unavailable="Estate coverage unavailable.">{()=><Coverage estates={preview.data!.estates}/>}</SectionBoundary>}
+        </Card>
+      </div>
+
+      <div className={live ? styles.stack : dashboardStyles.mainSide}>
+        {live?<Events live={live}/>:<AdministrativeActivityCard />}
+        {!live && <ConfigurationSummaryCard />}
+      </div>
+
+      {!live && <div id="attention" tabIndex={-1}><AttentionCard /></div>}
+    </div>
+  )
+}
+
+function LiveCoverage(){
+const {can, profile}=useViewer()
+const enabled=can('identity.organization.manage')
+const q=useEstates(enabled)
+if(!enabled) return <p>{profile.isPending ? 'Checking access...' : 'Estate coverage requires organization management access.'}</p>
+return q.isError?<p role="alert">Estate coverage unavailable.</p>:q.isPending?<p>Loading estates...</p>:q.data.length?<Coverage estates={q.data}/>:<p>No estates registered.</p>}
+function Coverage({estates}:{estates:readonly EstateSummary[]}){
+const navigate=useNavigate()
+return (<>
+
                 <DataTable<EstateSummary>
                   caption="Estate coverage"
-                  rows={preview.data!.estates}
+                  rows={estates}
                   rowKey={(estate) => estate.id}
                   onRowActivate={(estate) => navigate(estatePath(estate.id))}
                   columns={[
@@ -238,20 +250,4 @@ export function AdminDashboardPage() {
                     { id: 'status', header: 'Status', cell: (estate) => <StatusBadge status={estate.status} /> },
                   ]}
                 />
-              </>
-            )}
-          </SectionBoundary>
-        </Card>
-      </div>
-
-      <div className={dashboardStyles.mainSide}>
-        <AdministrativeActivityCard />
-        <ConfigurationSummaryCard />
-      </div>
-
-      <div id="attention" tabIndex={-1}>
-        <AttentionCard />
-      </div>
-    </div>
-  )
-}
+              </>)}

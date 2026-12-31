@@ -1,10 +1,12 @@
+import { useViewer } from '../../../services/queries'
+import { useIdentityServices } from '../../../services/identityServices'
 import { Link } from 'react-router'
 import { Card } from '@/shared/components'
 import { Icon, type IconName } from '@/shared/design-system'
 import styles from './AdminDashboard.module.css'
 
 const QUICK_ACTIONS: ReadonlyArray<{ label: string; to: string; icon: IconName }> = [
-  { label: 'Add User', to: '/admin/users/new', icon: 'plus' },
+  { label: 'Manage Users', to: '/admin/users', icon: 'users' },
   { label: 'Add Estate', to: '/admin/estates?create=1', icon: 'map' },
   { label: 'Add Division', to: '/admin/divisions?create=1', icon: 'layers' },
   { label: 'Security Center', to: '/admin/security', icon: 'lock' },
@@ -14,10 +16,18 @@ const QUICK_ACTIONS: ReadonlyArray<{ label: string; to: string; icon: IconName }
 
 /** Shortcuts to the screens where the work is done; none of them acts on its own. */
 export function QuickActionsCard() {
+  const { live } = useIdentityServices()
+  const { can } = useViewer()
+  const actions = QUICK_ACTIONS.filter(({ to }) => {
+    if (!live) return true
+    if (to === '/admin/audit-logs') return can('identity.audit.read')
+    if (to.includes('?create=1')) return can('identity.organization.manage')
+    return true
+  })
   return (
     <Card title="Quick actions" aria-label="Quick actions" className={styles.section}>
       <ul className={styles.quickActions}>
-        {QUICK_ACTIONS.map((action) => (
+        {actions.map((action) => (
           <li key={action.label}>
             <Link to={action.to} className={styles.quickAction}>
               <Icon name={action.icon} size={18} />
