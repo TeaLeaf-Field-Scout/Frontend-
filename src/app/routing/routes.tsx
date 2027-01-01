@@ -16,6 +16,8 @@ import {
 } from './reviewPreview'
 import type { RouteHandle } from './routeHandle'
 import { RequireRole } from './sessionGuards'
+import { casesRoutes } from './casesRoutes'
+
 
 const administration = import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures'
   ? (await import('@/features/identity/fixtures')).createDemoAdministration()
@@ -98,6 +100,7 @@ function appRoutes(): RouteObject[] {
       },
     },
     ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting ? [] : createAnalyticsRoutes()),
+    ...(import.meta.env.VITE_DATA_SOURCE === 'api' && !localReporting ? [] : casesRoutes),
     // Keep the existing read-only fixture workspace and its navigation isolated.
     ...(import.meta.env.DEV &&
     import.meta.env.VITE_DATA_SOURCE === 'fixtures' ? [

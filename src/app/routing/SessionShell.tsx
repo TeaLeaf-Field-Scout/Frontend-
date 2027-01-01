@@ -9,12 +9,13 @@ import { usePersonalProfile } from '@/features/identity'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { canManageIdentity, readWorkspaceAccess } from '@/features/identity/http'
-import { ADMIN_NAVIGATION } from './navigation'
 import { Button, Card, PageHeader, useToast } from '@/shared/components'
 import { ROLE_LABELS } from '@/shared/types'
 import { AccessDeniedPage, ROLE_HOME_PATH, SIGNED_IN_HOME, useSession } from '@/features/identity'
+import { casesPaths } from '@/features/cases'
 import { AppLayout } from '../layouts/AppLayout'
-import type { RoleNavigation } from './navigation'
+import { casesNavigation } from './casesRoutes'
+import { ADMIN_NAVIGATION, type RoleNavigation } from './navigation'
 import { reviewPreviewNavigation } from './reviewPreview'
 
 const AnalyticsDashboard = lazy(async () => ({ default: (await import('@/features/analytics/pages')).AnalyticsDashboardPage }))
@@ -27,8 +28,8 @@ const navigation: RoleNavigation = {
     { label: 'Home', items: [{ label: 'Home', to: SIGNED_IN_HOME, icon: 'home', end: true }] },
     ...(import.meta.env.DEV &&
     import.meta.env.VITE_DATA_SOURCE === 'fixtures'
-    ? reviewPreviewNavigation.groups
-    : []),
+      ? reviewPreviewNavigation.groups
+      : []),
   ],
 }
 
@@ -62,10 +63,15 @@ function AdministratorShell({ userId, signedInAt, path }: { userId: string; sign
   })
   if (path === '/admin' || path.startsWith('/admin/')) {
     if (access.isPending) return <p role="status">Checking administration access...</p>
-    if (access.isError) return <PageHeader title="Unable to verify administration access"
-      actions={<Button onClick={() => void access.refetch()}>Retry</Button>} />
+    if (access.isError) {
+      return (
+        <PageHeader
+          title="Unable to verify administration access"
+          actions={<Button onClick={() => void access.refetch()}>Retry</Button>}
+        />
+      )
+    }
     if (!access.data) return <Navigate to={SIGNED_IN_HOME} replace />
-
   }
   if (path === SIGNED_IN_HOME && access.data) return <Navigate to="/admin" replace />
   return <ShellLayout admin={access.isSuccess && access.data} />
@@ -76,9 +82,11 @@ function ShellLayout({ admin }: { admin: boolean }) {
   if (session?.source === 'api') {
     return <PersonalLayout admin={admin} />
   }
-  const menu = admin
+  const menu: RoleNavigation = admin
     ? { ...ADMIN_NAVIGATION, groups: [...ADMIN_NAVIGATION.groups, ...navigation.groups] }
-    : navigation
+    : session?.user.role === 'DISEASE_EXPERT'
+      ? { groups: [...navigation.groups, ...casesNavigation.groups] }
+      : navigation
   return <AppLayout navigation={menu} demo={session?.source === 'fixtures'} />
 }
 
@@ -166,12 +174,17 @@ export function HomePage() {
   if (session && (session.source === 'api' || (import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixtures' && session.user.role === 'SUPERVISOR')) && session.user.role !== 'ADMINISTRATOR') {
     return <Navigate to={ROLE_HOME_PATH[session.user.role]} replace />
   }
+
+    if (session?.user.role === 'DISEASE_EXPERT') {
+    return <Navigate to={casesPaths.dashboard} replace />
+  }
   return <HomeHeader />
 }
 
 function HomeHeader() {
   const { session, signOut } = useSession()
   const toast = useToast()
+
   async function onSignOut() {
     try {
       await signOut()
@@ -179,11 +192,20 @@ function HomeHeader() {
       toast.show({ tone: 'error', title: 'Signed out locally. Server session revocation could not be confirmed.' })
     }
   }
-  if (session?.source === 'api') return <>
-    <PageHeader title={session.user.fullName} subtitle={ROLE_LABELS[session.user.role]}
-      actions={<Button variant="secondary" onClick={() => void onSignOut()}>Sign Out</Button>} />
-    <Card title="Account access"><p>You do not have permission to access this page.</p></Card>
-  </>
+  if (session?.source === 'api') {
+    return (
+      <>
+        <PageHeader
+          title={session.user.fullName}
+          subtitle={ROLE_LABELS[session.user.role]}
+          actions={<Button variant="secondary" onClick={() => void onSignOut()}>Sign Out</Button>}
+        />
+        <Card title="Account access">
+          <p>You do not have permission to access this page.</p>
+        </Card>
+      </>
+    )
+  }
   return (
     <PageHeader
       title={title}

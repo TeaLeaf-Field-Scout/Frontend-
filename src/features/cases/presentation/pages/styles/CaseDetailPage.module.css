@@ -1,0 +1,93 @@
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.version {
+  color: var(--tl-text-muted);
+  font: 400 13px/1.4 var(--tl-font-family);
+}
+
+.diseaseComparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.diseaseComparison > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--tl-border-subtle, #e3e8e2);
+  border-radius: 10px;
+  background: var(--tl-bg-subtle, #f7f9f6);
+  overflow-wrap: anywhere;
+}
+
+.diseaseComparison strong {
+  color: var(--tl-text-ink);
+  font: 600 14px/1.4 var(--tl-font-family);
+}
+
+.diseaseLabel {
+  color: var(--tl-text-muted);
+  font: 500 12px/1.3 var(--tl-font-family);
+}
+
+.diagnosisId {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.diagnosisId strong {
+  color: var(--tl-text-ink);
+  font: 600 15px/1.4 var(--tl-font-family);
+}
+
+.diagnosisBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.diagnosisText {
+  margin: 8px 0 0;
+  color: var(--tl-text-ink);
+  font: 400 14px/1.55 var(--tl-font-family);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.confirmText {
+  margin: 0;
+  color: var(--tl-text-muted);
+  font: 400 14px/1.5 var(--tl-font-family);
+}
+
+@media (max-width: 899px) {
+  .headerActions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 599px) {
+  .diseaseComparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

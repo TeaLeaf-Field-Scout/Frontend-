@@ -313,7 +313,10 @@ describe('Cases use cases', () => {
 
       expect(result).toBe(expectedCase);
       expect(mockPort.getCase).toHaveBeenCalledWith(caseRecord.id);
-      expect(mockPort.closeCase).toHaveBeenCalledWith(caseRecord.id, meta);
+      expect(mockPort.closeCase).toHaveBeenCalledWith(caseRecord.id, {
+        ...meta,
+        expectedVersion: caseRecord.version,
+      })
     });
 
     it('rejects closing a case awaiting diagnosis', async () => {
